@@ -1,6 +1,7 @@
 // Offline tests for the Kolektyw Clean engine (no JUCE dependency).
 // Usage: EngineTests [outDir]
 #include "../Source/CleanEngine.h"
+#include "kc_dfn.h"
 
 #include <algorithm>
 #include <chrono>
@@ -102,6 +103,35 @@ int main (int argc, char** argv)
     std::setvbuf (stdout, nullptr, _IONBF, 0);
     const std::string outDir = argc > 1 ? argv[1] : ".";
     const int fs = 48000;
+
+
+    // 0) Raw network diagnostics: lsnr and mean mask over time
+    {
+        KcDfn* d = kc_dfn_create();
+        std::printf ("dfn create: %s, hop %d, bands %d\n", d ? "ok" : "NULL", d ? (int) kc_dfn_hop (d) : 0, d ? (int) kc_dfn_num_bands (d) : 0);
+        if (d)
+        {
+            const char* names[] = { "pink -30", "voice -20 + pink -30", "white -40", "silence" };
+            Buf pink = makePink (fs, 6.0, 11); scaleTo (pink, -30);
+            Buf vo = makeVoice (fs, 6.0, 12); scaleTo (vo, -20);
+            std::mt19937 rng (13); std::normal_distribution<float> nd;
+            for (int k = 0; k < 4; ++k)
+            {
+                Buf x (pink.size(), 0.0f);
+                for (size_t i = 0; i < x.size(); ++i)
+                    x[i] = k == 0 ? pink[i] : k == 1 ? pink[i] + vo[i] : k == 2 ? 0.01f * nd (rng) : 0.0f;
+                std::printf ("  %-22s", names[k]);
+                float g[32];
+                for (int fr = 0; fr * 480 + 480 <= (int) x.size(); ++fr)
+                {
+                    const float l = kc_dfn_process (d, x.data() + fr * 480, g);
+                    if (fr % 100 == 99) { float m = 0; for (float v : g) m += v; std::printf (" [%ds lsnr %.0f m %.2f lo %.2f hi %.2f]", (fr + 1) / 100, l, m / 32, g[3], g[28]); }
+                }
+                std::printf ("\n");
+            }
+            kc_dfn_destroy (d);
+        }
+    }
 
     // 1) ERB layout must match libDF (32 bands, 481 bins)
     {
