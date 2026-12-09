@@ -20,3 +20,4 @@ float  kc_dfn_process (KcDfn*, const float* in, float* g)
 }
 }
 extern "C" int32_t kc_dfn_selftest (const float* in, float* out, size_t n) { for (size_t i = 0; i < n; ++i) out[i] = in[i]; return 0; }
+extern "C" float kc_dfn_keep (const KcDfn*) { return 1.0f; }

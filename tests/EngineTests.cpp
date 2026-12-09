@@ -125,7 +125,7 @@ int main (int argc, char** argv)
                 for (int fr = 0; fr * 480 + 480 <= (int) x.size(); ++fr)
                 {
                     const float l = kc_dfn_process (d, x.data() + fr * 480, g);
-                    if (fr % 100 == 99) { float m = 0; for (float v : g) m += v; std::printf (" [%ds lsnr %.0f m %.2f lo %.2f hi %.2f]", (fr + 1) / 100, l, m / 32, g[3], g[28]); }
+                    if (fr % 100 == 99) { float m = 0; for (float v : g) m += v; std::printf (" [%ds lsnr %.0f m %.2f keep %.3f]", (fr + 1) / 100, l, m / 32, kc_dfn_keep (d)); }
                 }
                 std::printf ("\n");
             }

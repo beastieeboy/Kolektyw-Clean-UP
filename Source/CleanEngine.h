@@ -59,6 +59,7 @@ public:
     float openMs = 2.0f, closeMs = 40.0f, fadeMs = 4.0f;
     // voice gate: outside sung/spoken phrases the background is held at the full limit
     float vadOnDb = 6.0f, vadOffDb = 0.0f, holdMs = 150.0f;
+    float keepOn = 0.12f, keepOff = 0.10f;   // fraction of vocal-band energy kept by the network
     bool  voiceGate = true;
     float maskExponent = 0.75f;     // < 1 protects the voice (softer mask)
     float freqSmooth = 0.15f;       // neighbour-band weight
@@ -77,8 +78,8 @@ private:
 
     void onFrameComplete() noexcept;
     void consumeResults() noexcept;
-    float computeGains (const float* frame, float* gains) noexcept;
-    void applyNewGains (const float* gains, float lsnr, bool fromNetwork) noexcept;
+    float computeGains (const float* frame, float* gains, float& keep) noexcept;
+    void applyNewGains (const float* gains, float lsnr, bool fromNetwork, float keep = 1.0f) noexcept;
     void workerLoop();
 
     double fs = 48000.0;
@@ -131,7 +132,7 @@ private:
     bool useWorker = false;
     std::array<std::array<float, frameSize>, queueSlots> inQ {};
     std::atomic<unsigned> inWrite { 0 }, inRead { 0 };
-    struct Result { std::array<float, numBands> g {}; float lsnr = 0.0f; };
+    struct Result { std::array<float, numBands> g {}; float lsnr = 0.0f; float keep = 1.0f; };
     std::array<Result, queueSlots> outQ {};
     std::atomic<unsigned> outWrite { 0 }, outRead { 0 };
     std::thread worker;

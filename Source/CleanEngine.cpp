@@ -253,21 +253,25 @@ bool CleanEngine::designFir (const float* bandDb, float* h) noexcept
 }
 
 // ---------------------------------------------------------------- side chain
-float CleanEngine::computeGains (const float* frame, float* gains) noexcept
+float CleanEngine::computeGains (const float* frame, float* gains, float& keep) noexcept
 {
-    if (dfn == nullptr) { for (int b = 0; b < numBands; ++b) gains[b] = 1.0f; return 40.0f; }
-    return kc_dfn_process (dfn, frame, gains);
+    if (dfn == nullptr) { for (int b = 0; b < numBands; ++b) gains[b] = 1.0f; keep = 1.0f; return 40.0f; }
+    const float l = kc_dfn_process (dfn, frame, gains);
+    keep = kc_dfn_keep (dfn);
+    return l;
 }
 
-void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork) noexcept
+void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, float keep) noexcept
 {
     const float a = std::clamp (amountTarget, 0.0f, 1.0f);
 
     // voice gate (hysteresis + hold) on the network's local SNR
     if (fromNetwork)
     {
-        if (lsnr > vadOnDb) { voiceOn = true; holdLeft = holdFrames; }
-        else if (lsnr > vadOffDb && voiceOn) holdLeft = holdFrames;
+        // singing over music: the network's local SNR stays low, so also open when the network
+        // keeps a meaningful part of the vocal-band energy
+        if (lsnr > vadOnDb || keep > keepOn) { voiceOn = true; holdLeft = holdFrames; }
+        else if ((lsnr > vadOffDb || keep > keepOff) && voiceOn) holdLeft = holdFrames;
         else if (holdLeft > 0) --holdLeft;
         else voiceOn = false;
     }
@@ -324,8 +328,9 @@ void CleanEngine::onFrameComplete() noexcept
     if (! useWorker)
     {
         std::array<float, numBands> g {};
-        const float l = computeGains (scBuf.data(), g.data());
-        applyNewGains (g.data(), l, true);
+        float kp = 1.0f;
+        const float l = computeGains (scBuf.data(), g.data(), kp);
+        applyNewGains (g.data(), l, true, kp);
         return;
     }
     const unsigned w = inWrite.load (std::memory_order_relaxed);
@@ -343,7 +348,7 @@ void CleanEngine::consumeResults() noexcept
     if (r == w) return;
     const auto res = outQ[(w - 1) % queueSlots];   // only the newest result matters
     outRead.store (w, std::memory_order_release);
-    applyNewGains (res.g.data(), res.lsnr, true);
+    applyNewGains (res.g.data(), res.lsnr, true, res.keep);
 }
 
 void CleanEngine::workerLoop()
@@ -364,7 +369,7 @@ void CleanEngine::workerLoop()
         inRead.store (r + 1, std::memory_order_release);
 
         Result res;
-        res.lsnr = computeGains (frame.data(), res.g.data());
+        res.lsnr = computeGains (frame.data(), res.g.data(), res.keep);
 
         const unsigned ow = outWrite.load (std::memory_order_relaxed);
         outQ[ow % queueSlots] = res;
