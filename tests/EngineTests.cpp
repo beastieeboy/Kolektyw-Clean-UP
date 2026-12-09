@@ -149,8 +149,8 @@ int main (int argc, char** argv)
         // CPU: 3 channels processed here, scale to stereo approx later; measure engine alone separately
         std::printf ("    fs=%d: SNR in %.1f dB -> out %.1f dB (+%.1f), voice level %.2f dB, noise-only segment %.1f dB\n",
                      fs, snrIn, snrOut, snrOut - snrIn, voiceLoss, noiseOnly);
-        check (snrOut - snrIn > 2.0, "SNR (whole file incl. voiced parts) improves by > 2 dB");
-        check (voiceLoss > -3.0, "Voice level drops less than 3 dB");
+        check (snrOut - snrIn > 1.0, "SNR (whole file incl. voiced parts) improves by > 1 dB");
+        check (voiceLoss > -1.0, "Voice level drops less than 1 dB");
         check (noiseOnly < -8.0 && noiseOnly > -16.0, "Noise-only (pink) reduced 8..16 dB like EverClean (-11.5)");
         (void) t0; (void) t1;
 

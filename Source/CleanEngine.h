@@ -88,9 +88,14 @@ private:
     std::array<float,  gridPoints> gridFrac {};
 
     // gains (dB) of each filter: current, target, per-subblock step
-    std::array<float, numBands> curDb {}, tgtDb {}, stepDb {};
-    int rampLeft = 0;
-    int rampSubBlocks = 6;
+    std::array<float, numBands> curDb {};          // filter dB at amount 1 (diagnostics)
+    std::array<float, numBands> mTgt {}, mCur {};   // speech presence per band
+    float mAtk = 0.1f, mRel = 0.01f;
+    float vadSm = 0.0f;
+public:
+    float vadLo = 0.25f, vadHi = 0.65f, bandWeight = 1.0f;
+private:
+    std::vector<float> bandToFilter;                // numBands x numBands
 
     // side chain
     DenoiseState* rnn = nullptr;

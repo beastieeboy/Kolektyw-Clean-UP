@@ -91,7 +91,8 @@ void CleanEngine::prepare (double sampleRate, int maxChannels)
     designFilters();
     buildSolver();
 
-    rampSubBlocks = std::max (1, (int) std::round (0.002 * fs / subBlock)); // ~2 ms ramp
+    mAtk = (float) (1.0 - std::exp (-subBlock / (0.005 * fs)));   // 5 ms open
+    mRel = (float) (1.0 - std::exp (-subBlock / (0.040 * fs)));   // 40 ms close
 
     auto coef = [this] (double ms) { return (float) (1.0 - std::exp (-1.0 / (0.001 * ms * fs))); };
     atkFast = coef (0.3); relFast = coef (8.0);
@@ -109,9 +110,8 @@ void CleanEngine::reset()
 {
     for (auto& ch : states)
         for (auto& s : ch) s = {};
-    curDb.fill (0.0f); tgtDb.fill (0.0f); stepDb.fill (0.0f);
+    curDb.fill (0.0f); mTgt.fill (1.0f); mCur.fill (1.0f);
     bandGains.fill (1.0f);
-    rampLeft = 0;
     scFill = 0; scPhase = 0.0; scPrev = 0.0f;
     envFast = envBg = 0.0f; openState = openCur = 0.0f; holdLeft = 0;
     aa1.z1 = aa1.z2 = aa2.z1 = aa2.z2 = 0.0f;
@@ -189,7 +189,7 @@ void CleanEngine::buildSolver()
     }
 
     // R[p][j]: response in dB of filter j at grid p, per dB of gain (linearised at a -12 dB cut)
-    const double ref = -30.0;
+    const double ref = -12.0;
     std::vector<double> R ((size_t) gridPoints * numBands);
     for (int p = 0; p < gridPoints; ++p)
         for (int j = 0; j < numBands; ++j)
@@ -238,6 +238,18 @@ void CleanEngine::buildSolver()
     }
     solver.assign ((size_t) n * gridPoints, 0.0f);
     for (size_t i = 0; i < solver.size(); ++i) solver[i] = (float) B[i];
+
+    // linear map: band target dB (22) -> filter gain dB (22), through grid interpolation
+    bandToFilter.assign ((size_t) n * n, 0.0f);
+    for (int j = 0; j < n; ++j)
+        for (int p = 0; p < gridPoints; ++p)
+        {
+            const int i = gridIdx[(size_t) p];
+            const float fr = gridFrac[(size_t) p];
+            const float s = solver[(size_t) (j * gridPoints + p)];
+            bandToFilter[(size_t) (j * n + i)]     += s * (1.0f - fr);
+            bandToFilter[(size_t) (j * n + i + 1)] += s * fr;
+        }
 }
 
 // Map RNNoise band gains to an EverClean-like mask (unit amount):
@@ -329,22 +341,28 @@ void CleanEngine::runSideChainFrame()
 {
     const float vad = rnnoise_compute_gains (rnn, bandGains.data(), scBuf.data());
 
-    std::array<float, numBands> unitDb {};
-    computeFilterTargets (bandGains.data(), 1.0f, unitDb.data());
+    // Speech presence per band, M in [0,1] (Clear/EverClean-like re-mix: out = voice + g * rest).
+    // Broadband VAD dominates; band gains only add local detail. Lenient: band gain >= -3 dB -> speech.
+    vadSm += 0.5f * (vad - vadSm);                                   // ~15 ms smoothing of the VAD
+    const float v = std::clamp ((vadSm - vadLo) / (vadHi - vadLo), 0.0f, 1.0f);
+    std::array<float, numBands> m {};
+    float mean = 0.0f;
     for (int b = 0; b < numBands; ++b)
     {
-        tgtDb[(size_t) b]  = unitDb[(size_t) b];
-        stepDb[(size_t) b] = (tgtDb[(size_t) b] - curDb[(size_t) b]) / (float) rampSubBlocks;
+        const float gdb = 20.0f * std::log10 (std::max (bandGains[(size_t) b], 1e-6f));
+        const float sb = bandWeight * std::clamp ((gdb + 9.0f) / 6.0f, 0.0f, 1.0f);
+        m[(size_t) b] = std::max (v, sb);
+        mean += m[(size_t) b];
     }
-    rampLeft = rampSubBlocks;
+    mean /= (float) numBands;
+    for (int b = 0; b < numBands; ++b)
+        mTgt[(size_t) b] = std::max (v, bandSmooth * mean + (1.0f - bandSmooth) * m[(size_t) b]);
 
     float avg = 0.0f;
-    std::array<float, numBands> mask {};
-    bandMaskDb (bandGains.data(), mask.data());
     const float af = amountCurve (amountCur);
     for (int b = 0; b < numBands; ++b)
     {
-        const float db = af * mask[(size_t) b];
+        const float db = -af * depthDb[(size_t) b] * (1.0f - mCur[(size_t) b]);
         meterBandDb[(size_t) b].store (db, std::memory_order_relaxed);
         avg += db;
     }
@@ -355,10 +373,15 @@ void CleanEngine::runSideChainFrame()
 void CleanEngine::updateCoeffs() noexcept
 {
     const float af = amountCurve (amountCur) * (1.0f - openCur);
-    for (int b = 0; b < numBands; ++b)
+    std::array<float, numBands> unit {};
+    for (int b = 0; b < numBands; ++b) unit[(size_t) b] = -depthDb[(size_t) b] * (1.0f - mCur[(size_t) b]);
+    for (int j = 0; j < numBands; ++j)
     {
-        const float db = std::clamp (af * curDb[(size_t) b], minDb, maxDb);
-        coeffs[(size_t) b] = makeCoeffs (defs[(size_t) b], fs, db);
+        const float* w = bandToFilter.data() + (size_t) j * numBands;
+        float s = 0.0f;
+        for (int b = 0; b < numBands; ++b) s += w[b] * unit[(size_t) b];
+        curDb[(size_t) j] = s;
+        coeffs[(size_t) j] = makeCoeffs (defs[(size_t) j], fs, std::clamp (af * s, minDb, maxDb));
     }
 }
 
@@ -385,11 +408,14 @@ void CleanEngine::process (float* const* ch, int numCh, int numSamples, int scCh
 
             if (openState != openCur) { openCur = openState; dirty = true; }
 
-            if (rampLeft > 0)
+            for (int b = 0; b < numBands; ++b)
             {
-                for (int b = 0; b < numBands; ++b) curDb[(size_t) b] += stepDb[(size_t) b];
-                if (--rampLeft == 0) curDb = tgtDb;
-                dirty = true;
+                const float d = mTgt[(size_t) b] - mCur[(size_t) b];
+                if (std::abs (d) > 1e-4f)
+                {
+                    mCur[(size_t) b] += (d > 0.0f ? mAtk : mRel) * d;   // open fast, close slowly
+                    dirty = true;
+                }
             }
             if (dirty) updateCoeffs();
         }
