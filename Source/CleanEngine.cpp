@@ -143,7 +143,7 @@ void CleanEngine::reset()
     fadePos = 1.0f;
     smDb.fill (0.0f);
     lastGains.fill (1.0f);
-    voiceOn = false; holdLeft = 0;
+    voiceOn = false; voiceStrong = false; holdLeft = 0;
     designedDb.fill (0.0f);
     std::fill (clampEnv.begin(), clampEnv.end(), 0.0f); std::fill (clampGain.begin(), clampGain.end(), 1.0f);
     amountUsed = -1.0f;
@@ -272,9 +272,12 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
     {
         // singing over music: the network's local SNR stays low, so also open when the network
         // keeps a meaningful part of the vocal-band energy
+        // 2.5: only fresh evidence refreshes the hold. The weak "keep" hysteresis let music in
+        // short gaps keep the gate open indefinitely -> background level jumped gap to gap.
+        voiceStrong = false;
         if (sideDominant) { voiceOn = false; holdLeft = 0; }
-        else if (lsnr > vadOnDb || keep > keepOn) { voiceOn = true; holdLeft = holdFrames; }
-        else if ((lsnr > vadOffDb || keep > keepOff) && voiceOn) holdLeft = holdFrames;
+        else if (lsnr > vadOnDb || keep > keepOn) { voiceOn = true; voiceStrong = true; holdLeft = holdFrames; }
+        else if (lsnr > vadOffDb && voiceOn) holdLeft = holdFrames;
         else if (holdLeft > 0) --holdLeft;
         else voiceOn = false;
     }
@@ -286,7 +289,9 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
         {
             const float l = g[std::max (0, b - 1)], c = g[b], r = g[std::min (numBands - 1, b + 1)];
             const float m = std::clamp ((1.0f - 2.0f * freqSmooth) * c + freqSmooth * (l + r), 0.0f, 1.0f);
-            gEff[(size_t) b] = std::pow (std::min (1.0f, m / maskUnity), maskExponent);
+            // unity (0 dB) only on frames with fresh voice evidence; during the hold tail the
+            // plain mask is used, so gaps do not pass the background at full level
+            gEff[(size_t) b] = std::pow (std::min (1.0f, voiceStrong ? m / maskUnity : m), maskExponent);
         }
     }
 
@@ -298,7 +303,7 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
     {
         float& s = smDb[(size_t) b];
         const float d = tgt[(size_t) b] - s;
-        s += (d > 0.0f ? openK : (voiceOn ? closeVoiceK : closeK)) * d;
+        s += (d > 0.0f ? openK : (voiceStrong ? closeVoiceK : closeK)) * d;
         if (std::abs (tgt[(size_t) b] - s) < 0.05f) s = tgt[(size_t) b];
         meterBandDb[(size_t) b].store (s, std::memory_order_relaxed);
         avg += s;

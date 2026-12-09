@@ -111,7 +111,7 @@ private:
     std::array<float, numBands> smDb {};    // smoothed band gains (dB)
     std::array<float, numBands> lastGains {};
     float lastLsnr = 0.0f;
-    bool  voiceOn = false;
+    bool  voiceOn = false, voiceStrong = false;
     int   holdLeft = 0, holdFrames = 30;
     float openK = 1.0f, closeK = 0.2f, closeVoiceK = 0.06f;
 
