@@ -99,6 +99,7 @@ static void scaleTo (Buf& x, double dbfsRms)
 
 int main (int argc, char** argv)
 {
+    std::setvbuf (stdout, nullptr, _IONBF, 0);
     const std::string outDir = argc > 1 ? argv[1] : ".";
     const int fs = 48000;
 

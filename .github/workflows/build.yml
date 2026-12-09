@@ -31,11 +31,14 @@ jobs:
       - name: Engine tests
         continue-on-error: true
         run: |
+          set -o pipefail
           mkdir -p testout dist
           ./build/Release/EngineTests testout 2>&1 | tee dist/engine-tests.txt
       - name: Sign (ad-hoc) and package
         run: |
           A=build/KolektywClean_artefacts/Release
+          strip -x "$A/VST3/Kolektyw Clean.vst3/Contents/MacOS/Kolektyw Clean"
+          ls -lh "$A/VST3/Kolektyw Clean.vst3/Contents/MacOS/Kolektyw Clean"
           codesign --force --deep -s - "$A/VST3/Kolektyw Clean.vst3"
           mkdir -p dist
           cp testout/*.wav dist/ 2>/dev/null || true
