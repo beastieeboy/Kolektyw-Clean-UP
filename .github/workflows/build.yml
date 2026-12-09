@@ -12,6 +12,14 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            third_party/kc_dfn/target
+          key: cargo-${{ hashFiles('third_party/kc_dfn/Cargo.toml', 'third_party/kc_dfn/src/**') }}
+          restore-keys: cargo-
       - name: Build DeepFilterNet3 bridge (Rust, universal)
         env:
           MACOSX_DEPLOYMENT_TARGET: "11.0"
@@ -34,6 +42,11 @@ jobs:
           set -o pipefail
           mkdir -p testout dist
           ./build/Release/EngineTests testout 2>&1 | tee dist/engine-tests.txt
+      - name: Crash backtrace (diagnostics)
+        if: always()
+        continue-on-error: true
+        run: |
+          RUST_BACKTRACE=1 lldb --batch -o run -o "bt 40" -- ./build/Release/EngineTests testout 2>&1 | tail -80
       - name: Sign (ad-hoc) and package
         run: |
           A=build/KolektywClean_artefacts/Release
