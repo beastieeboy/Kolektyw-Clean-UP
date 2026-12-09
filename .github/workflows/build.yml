@@ -42,14 +42,6 @@ jobs:
           set -o pipefail
           mkdir -p testout dist
           ./build/Release/EngineTests testout 2>&1 | tee dist/engine-tests.txt
-      - name: Engine tests under Rosetta (x86_64 kernels, diagnostics)
-        continue-on-error: true
-        run: mkdir -p testout_x86 && arch -x86_64 ./build/Release/EngineTests testout_x86 2>&1 | head -12 || true
-      - name: Crash backtrace (diagnostics)
-        if: always()
-        continue-on-error: true
-        run: |
-          mkdir -p testout_x86; RUST_BACKTRACE=1 lldb --batch -o run -o "bt 40" -- ./build/Release/EngineTests testout 2>&1 | tail -80
       - name: Sign (ad-hoc) and package
         run: |
           A=build/KolektywClean_artefacts/Release
