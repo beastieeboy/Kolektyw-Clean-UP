@@ -57,6 +57,9 @@ public:
 
     // tuning (public for tests); set before prepare()
     float openMs = 2.0f, closeMs = 60.0f, fadeMs = 4.0f;
+    // voice gate: outside sung/spoken phrases the background is held at the full limit
+    float vadOnDb = 6.0f, vadOffDb = 0.0f, holdMs = 300.0f;
+    bool  voiceGate = true;
 
     // Diagnostics for tests: target vs realised magnitude (dB) for given band gains
     void debugTargetAndRealised (const float* bandGainsLin, float amount,
@@ -98,6 +101,8 @@ private:
     std::array<float, numBands> smDb {};    // smoothed band gains (dB)
     std::array<float, numBands> lastGains {};
     float lastLsnr = 0.0f;
+    bool  voiceOn = false;
+    int   holdLeft = 0, holdFrames = 30;
     float openK = 1.0f, closeK = 0.2f;
 
     // side chain

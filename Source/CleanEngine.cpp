@@ -111,6 +111,7 @@ void CleanEngine::prepare (double sampleRate, int maxChannels, bool realtimeWork
     const double frameMs = 1000.0 * frameSize / 48000.0;
     openK  = (float) (1.0 - std::exp (-frameMs / std::max (0.1f, openMs)));
     closeK = (float) (1.0 - std::exp (-frameMs / std::max (0.1f, closeMs)));
+    holdFrames = std::max (0, (int) std::lround (holdMs / frameMs));
 
     dfn = kc_dfn_create();
 
@@ -137,6 +138,7 @@ void CleanEngine::reset()
     fadePos = 1.0f;
     smDb.fill (0.0f);
     lastGains.fill (1.0f);
+    voiceOn = false; holdLeft = 0;
     amountUsed = -1.0f;
     scFill = 0; scPhase = 0.0; scPrev = 0.0f;
     subPos = 0;
@@ -254,8 +256,20 @@ float CleanEngine::computeGains (const float* frame, float* gains) noexcept
 void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork) noexcept
 {
     const float a = std::clamp (amountTarget, 0.0f, 1.0f);
+
+    // voice gate (hysteresis + hold) on the network's local SNR
+    if (fromNetwork)
+    {
+        if (lsnr > vadOnDb) { voiceOn = true; holdLeft = holdFrames; }
+        else if (lsnr > vadOffDb && voiceOn) holdLeft = holdFrames;
+        else if (holdLeft > 0) --holdLeft;
+        else voiceOn = false;
+    }
+    std::array<float, numBands> gEff {};
+    for (int b = 0; b < numBands; ++b) gEff[(size_t) b] = (voiceGate && ! voiceOn) ? 0.0f : g[b];
+
     std::array<float, numBands> tgt {};
-    bandTargets (g, amountToDb (a), tgt.data());
+    bandTargets (gEff.data(), amountToDb (a), tgt.data());
 
     float avg = 0.0f;
     for (int b = 0; b < numBands; ++b)
@@ -271,7 +285,7 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork) n
     amountUsed = a;
     if (fromNetwork) lastLsnr = lsnr;
     meterAvgDb.store (avg / numBands, std::memory_order_relaxed);
-    meterVad.store (std::clamp ((lastLsnr + 5.0f) / 25.0f, 0.0f, 1.0f), std::memory_order_relaxed);
+    meterVad.store (voiceOn ? 1.0f : 0.0f, std::memory_order_relaxed);
 
     // new filter: start a coefficient fade from wherever we are now
     std::vector<float>& nxt = hFrom;     // reuse: hFrom <- hNow, then hTo <- design
