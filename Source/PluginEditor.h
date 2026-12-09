@@ -42,7 +42,7 @@ private:
     ReductionDisplay display;
     juce::AudioProcessorValueTreeState::SliderAttachment amountAtt;
     juce::AudioProcessorValueTreeState::ButtonAttachment protectAtt, bypassAtt;
-    float avgShown = 0.0f, vadShown = 0.0f, cpuShown = 0.0f;
+    float avgShown = 0.0f, vadShown = 0.0f, cpuShown = 0.0f, glow = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KolektywCleanEditor)
 };

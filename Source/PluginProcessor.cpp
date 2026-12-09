@@ -41,6 +41,7 @@ void KolektywCleanProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     engine.onsetProtect = protectParam->load() > 0.5f;
     engine.process (buffer.getArrayOfWritePointers(), numOut, buffer.getNumSamples());
 
+    lastProcessMs.store (juce::Time::getMillisecondCounter(), std::memory_order_relaxed);
     const double secs = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0);
     const double blockSecs = buffer.getNumSamples() / fs;
     if (blockSecs > 0)

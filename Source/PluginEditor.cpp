@@ -133,9 +133,38 @@ void KolektywCleanEditor::paint (juce::Graphics& g)
     g.fillAll (theme::bg);
     auto r = getLocalBounds().reduced (18);
     auto top = r.removeFromTop (34);
-    g.setColour (theme::text);
-    g.setFont (juce::FontOptions (21.0f, juce::Font::bold));
-    g.drawText ("KOLEKTYW CLEAN", top.removeFromLeft (260), juce::Justification::centredLeft);
+    // logo: glows while the plugin is processing (not bypassed, amount > 0)
+    {
+        auto logo = top.removeFromLeft (230);
+        const juce::String name ("KOLEKTYW CLEAN");
+        const auto font = juce::FontOptions (21.0f, juce::Font::bold);
+        if (glow > 0.01f)
+        {
+            juce::Image img (juce::Image::ARGB, logo.getWidth() + 40, logo.getHeight() + 40, true);
+            {
+                juce::Graphics gi (img);
+                gi.setColour (theme::accent);
+                gi.setFont (font);
+                gi.drawText (name, juce::Rectangle<int> (20, 20, logo.getWidth(), logo.getHeight()), juce::Justification::centredLeft);
+            }
+            juce::GlowEffect ge;
+            ge.setGlowProperties (6.0f + 4.0f * glow, theme::accent.withAlpha (0.55f * glow));
+            juce::Image glowImg (juce::Image::ARGB, img.getWidth(), img.getHeight(), true);
+            {
+                juce::Graphics gg (glowImg);
+                ge.applyEffect (img, gg, 1.0f, 1.0f);
+            }
+            g.setOpacity (glow);
+            g.drawImageAt (glowImg, logo.getX() - 20, logo.getY() - 20);
+            g.setOpacity (1.0f);
+        }
+        g.setColour (theme::text.interpolatedWith (theme::accent.brighter (0.6f), 0.5f * glow));
+        g.setFont (font);
+        g.drawText (name, logo, juce::Justification::centredLeft);
+    }
+    g.setFont (juce::FontOptions (11.0f));
+    g.setColour (theme::textDim);
+    g.drawText ("v" JucePlugin_VersionString, top.removeFromLeft (60), juce::Justification::centredLeft);
     g.setFont (juce::FontOptions (12.0f));
     g.setColour (theme::accent);
     g.drawText ("LATENCY 0 smp", top, juce::Justification::centredRight);
@@ -172,5 +201,13 @@ void KolektywCleanEditor::timerCallback()
     avgShown += 0.3f * (proc.engine.meterAvgDb.load() - avgShown);
     vadShown += 0.3f * (proc.engine.meterVad.load() - vadShown);
     cpuShown += 0.1f * (proc.cpuLoad.load() - cpuShown);
+
+    const bool bypassed = proc.apvts.getRawParameterValue (params::bypass)->load() > 0.5f;
+    const bool processing = juce::Time::getMillisecondCounter() - proc.lastProcessMs.load() < 300;
+    const float amt = proc.apvts.getRawParameterValue (params::amount)->load();
+    const float target = (! bypassed && processing && amt > 0.5f) ? 0.55f + 0.45f * juce::jlimit (0.0f, 1.0f, -avgShown / 10.0f) : 0.0f;
+    const float newGlow = glow + 0.2f * (target - glow);
+    if (std::abs (newGlow - glow) > 0.003f) { glow = newGlow; repaint (0, 0, getWidth(), 60); }
+
     repaint (226, 262, getWidth() - 226, 30);
 }

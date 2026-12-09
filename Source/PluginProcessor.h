@@ -37,7 +37,8 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
     kc::CleanEngine engine;
-    std::atomic<float> cpuLoad { 0.0f };   // fraction of block time, smoothed
+    std::atomic<float> cpuLoad { 0.0f };
+    std::atomic<juce::uint32> lastProcessMs { 0 };   // for the 'active' glow   // fraction of block time, smoothed
 
 private:
     std::atomic<float>* amountParam = nullptr;

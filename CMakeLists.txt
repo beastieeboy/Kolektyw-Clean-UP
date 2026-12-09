@@ -69,7 +69,7 @@ if(KC_BUILD_TESTS)
     juce_add_console_app(PluginTests PRODUCT_NAME "PluginTests")
     target_sources(PluginTests PRIVATE tests/PluginTests.cpp ${KC_SOURCES})
     target_compile_definitions(PluginTests PRIVATE
-        JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="Kolektyw Clean" KC_TEST_BUILD=1)
+        JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="Kolektyw Clean" JucePlugin_VersionString="${PROJECT_VERSION}" KC_TEST_BUILD=1)
     target_link_libraries(PluginTests PRIVATE kc_engine juce::juce_audio_utils juce::juce_dsp
         juce::juce_recommended_config_flags)
 endif()
