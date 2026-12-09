@@ -151,7 +151,7 @@ int main (int argc, char** argv)
                      fs, snrIn, snrOut, snrOut - snrIn, voiceLoss, noiseOnly);
         check (snrOut - snrIn > 2.0, "SNR (whole file incl. voiced parts) improves by > 2 dB");
         check (voiceLoss > -3.0, "Voice level drops less than 3 dB");
-        check (noiseOnly < -15.0, "Noise-only passage reduced > 15 dB");
+        check (noiseOnly < -8.0 && noiseOnly > -16.0, "Noise-only (pink) reduced 8..16 dB like EverClean (-11.5)");
         (void) t0; (void) t1;
 
         if (fs == 48000)

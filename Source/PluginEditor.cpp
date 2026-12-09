@@ -72,10 +72,10 @@ void ReductionDisplay::paint (juce::Graphics& g)
     g.fillRoundedRectangle (r, 8.0f);
 
     auto plot = r.reduced (14.0f, 14.0f).withTrimmedBottom (14.0f).withTrimmedLeft (34.0f);
-    const float maxDb = 50.0f;
+    const float maxDb = 30.0f;
 
     g.setFont (juce::FontOptions (10.0f));
-    for (int db = 0; db <= 50; db += 10)
+    for (int db = 0; db <= 30; db += 10)
     {
         const float yy = plot.getY() + plot.getHeight() * db / maxDb;
         g.setColour (theme::panelHi);
@@ -115,7 +115,7 @@ KolektywCleanEditor::KolektywCleanEditor (KolektywCleanProcessor& p)
     amount.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
     amount.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 90, 22);
     amount.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
-    amount.setDoubleClickReturnValue (true, 80.0);
+    amount.setDoubleClickReturnValue (true, 65.0);
     amount.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     amount.setColour (juce::Slider::textBoxTextColourId, theme::text);
     addAndMakeVisible (amount);

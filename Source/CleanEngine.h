@@ -9,6 +9,7 @@
 // No allocation and no locks on the audio thread.
 
 #include <array>
+#include <cmath>
 #include <atomic>
 #include <memory>
 #include <vector>
@@ -63,6 +64,10 @@ private:
     static Coeffs makeCoeffs (const FilterDef& d, double sampleRate, double gainDb);
     static double responseDb (const FilterDef& d, double sampleRate, double gainDb, double f);
     void runSideChainFrame();
+    void bandMaskDb (const float* bandGainsLin, float* outDb) const;
+    static float amountCurve (float a) noexcept { return a <= 0.0f ? 0.0f : std::pow (a, 1.2f); }
+    std::array<float, numBands> depthDb {};
+    float bandSmooth = 0.75f;
     void computeFilterTargets (const float* bandGainsLin, float amount, float* outDb) const;
     void updateCoeffs() noexcept;
     void realisedOnGrid (const float* filterDb, float* out) const;
@@ -98,7 +103,7 @@ private:
 
     // onset protection
 public:
-    bool onsetProtect = true;
+    bool onsetProtect = false;
     float onsetRatio = 2.8f;            // +9 dB above background
 private:
     float envFast = 0, envBg = 0, atkFast = 0, relFast = 0, riseBg = 0, fallBg = 0;

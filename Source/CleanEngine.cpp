@@ -20,7 +20,6 @@ namespace
 
     constexpr double pi = 3.14159265358979323846;
     constexpr float minDb = -60.0f, maxDb = 6.0f;
-    constexpr float gainFloorDb = -50.0f;   // deepest band reduction at 100 % amount
 
     struct Design { double g, k, m0, m1, m2; };
 
@@ -124,6 +123,17 @@ void CleanEngine::reset()
 
 void CleanEngine::designFilters()
 {
+    // measured EverClean depth at 100 % (black-box, 09.12.2026), interpolated in log-frequency
+    static const double df[] = { 50, 150, 300, 600, 4000, 8000, 20000 };
+    static const double dd[] = { 30, 28,  16,   9,    9,   13,    14 };
+    for (int i = 0; i < numBands; ++i)
+    {
+        const double f = std::max (50.0, bandFreq (i));
+        int k = 0; while (k < 5 && f > df[k + 1]) ++k;
+        const double t = std::clamp (std::log (f / df[k]) / std::log (df[k + 1] / df[k]), 0.0, 1.0);
+        depthDb[(size_t) i] = (float) (dd[k] + t * (dd[k + 1] - dd[k]));
+    }
+
     const double nyqLimit = 0.45 * fs;
     for (int i = 0; i < numBands; ++i)
     {
@@ -140,7 +150,7 @@ void CleanEngine::designFilters()
         {
             const double f  = bandFreq (i);
             const double bw = 0.5 * (bandFreq (i + 1) - bandFreq (i - 1));
-            d = { Kind::bell, std::min (f, nyqLimit), std::clamp (f / bw, 0.5, 6.0) };
+            d = { Kind::bell, std::min (f, nyqLimit), std::clamp (f / bw, 0.5, 2.0) };
         }
     }
 }
@@ -230,15 +240,42 @@ void CleanEngine::buildSolver()
     for (size_t i = 0; i < solver.size(); ++i) solver[i] = (float) B[i];
 }
 
+// Map RNNoise band gains to an EverClean-like mask (unit amount):
+// - depth depends only on frequency (measured: LF ~-30 dB, mids ~-9 dB, HF ~-14 dB at 100 %),
+//   not on noise level (no knee),
+// - per band "noise-ness" s in [0,1] from the network gain, smoothed across bands
+//   (the original's mask is nearly broadband -> far fewer artefacts).
+void CleanEngine::bandMaskDb (const float* g, float* outDb) const
+{
+    std::array<float, numBands> s {};
+    float mean = 0.0f;
+    for (int b = 0; b < numBands; ++b)
+    {
+        const float gdb = 20.0f * std::log10 (std::max (g[b], 1e-6f));
+        // network gain ~ Wiener-like in local SNR: g <= -7 dB (SNR < ~-5 dB) -> full depth,
+        // g >= -0.3 dB (SNR > ~+13 dB) -> transparent
+        float x = std::clamp ((-gdb - 0.3f) / 7.0f, 0.0f, 1.0f);
+        x = x * x * (3.0f - 2.0f * x);                       // smoothstep
+        s[(size_t) b] = x; mean += x;
+    }
+    mean /= (float) numBands;
+    for (int b = 0; b < numBands; ++b)
+    {
+        const float sm = bandSmooth * mean + (1.0f - bandSmooth) * s[(size_t) b];
+        outDb[b] = -depthDb[(size_t) b] * sm;
+    }
+}
+
 void CleanEngine::computeFilterTargets (const float* g, float amount, float* outDb) const
 {
+    std::array<float, numBands> m {};
+    bandMaskDb (g, m.data());
     std::array<float, gridPoints> t {};
     for (int p = 0; p < gridPoints; ++p)
     {
         const int i = gridIdx[(size_t) p];
         const float fr = gridFrac[(size_t) p];
-        const float lin = (1.0f - fr) * g[i] + fr * g[i + 1];
-        t[(size_t) p] = amount * std::max (gainFloorDb, 20.0f * std::log10 (std::max (lin, 1e-6f)));
+        t[(size_t) p] = amount * ((1.0f - fr) * m[(size_t) i] + fr * m[(size_t) (i + 1)]);
     }
     for (int j = 0; j < numBands; ++j)
     {
@@ -302,9 +339,12 @@ void CleanEngine::runSideChainFrame()
     rampLeft = rampSubBlocks;
 
     float avg = 0.0f;
+    std::array<float, numBands> mask {};
+    bandMaskDb (bandGains.data(), mask.data());
+    const float af = amountCurve (amountCur);
     for (int b = 0; b < numBands; ++b)
     {
-        const float db = amountCur * std::max (gainFloorDb, 20.0f * std::log10 (std::max (bandGains[(size_t) b], 1e-6f)));
+        const float db = af * mask[(size_t) b];
         meterBandDb[(size_t) b].store (db, std::memory_order_relaxed);
         avg += db;
     }
@@ -314,9 +354,10 @@ void CleanEngine::runSideChainFrame()
 
 void CleanEngine::updateCoeffs() noexcept
 {
+    const float af = amountCurve (amountCur) * (1.0f - openCur);
     for (int b = 0; b < numBands; ++b)
     {
-        const float db = std::clamp (amountCur * (1.0f - openCur) * curDb[(size_t) b], minDb, maxDb);
+        const float db = std::clamp (af * curDb[(size_t) b], minDb, maxDb);
         coeffs[(size_t) b] = makeCoeffs (defs[(size_t) b], fs, db);
     }
 }
@@ -470,8 +511,9 @@ void CleanEngine::debugTargetAndRealised (const float* g, float amount,
     {
         const int i = gridIdx[(size_t) p];
         const float fr = gridFrac[(size_t) p];
-        const float lin = (1.0f - fr) * g[i] + fr * g[i + 1];
-        targetDb[(size_t) p] = amount * std::max (gainFloorDb, 20.0f * std::log10 (std::max (lin, 1e-6f)));
+        std::array<float, numBands> m {};
+        bandMaskDb (g, m.data());
+        targetDb[(size_t) p] = amount * ((1.0f - fr) * m[(size_t) i] + fr * m[(size_t) (i + 1)]);
         double s = 0;
         for (int j = 0; j < numBands; ++j)
             s += responseDb (defs[(size_t) j], fs, std::clamp (w[(size_t) j], minDb, maxDb), gridFreq[(size_t) p]);
