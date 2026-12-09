@@ -85,3 +85,22 @@ pub unsafe extern "C" fn kc_dfn_process(st: *mut KcDfn, input: *const f32, gains
         }
     }
 }
+
+/// Diagnostics: run the stock libDF enhancement (DfTract::process) over a mono buffer.
+/// Output has the model's own latency. Returns 0 on success.
+#[no_mangle]
+pub unsafe extern "C" fn kc_dfn_selftest(input: *const f32, output: *mut f32, n: usize) -> i32 {
+    let rp = RuntimeParams::default_with_ch(1);
+    let Ok(mut m) = DfTract::new(DfParams::default(), &rp) else { return -1 };
+    let hop = m.hop_size;
+    let inp = std::slice::from_raw_parts(input, n);
+    let out = std::slice::from_raw_parts_mut(output, n);
+    let mut i = 0;
+    while i + hop <= n {
+        let x = ndarray::ArrayView2::from_shape((1, hop), &inp[i..i + hop]).unwrap();
+        let y = ndarray::ArrayViewMut2::from_shape((1, hop), &mut out[i..i + hop]).unwrap();
+        if m.process(x, y).is_err() { return -2; }
+        i += hop;
+    }
+    0
+}

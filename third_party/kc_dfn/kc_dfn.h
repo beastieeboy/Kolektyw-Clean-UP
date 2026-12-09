@@ -11,6 +11,7 @@ size_t kc_dfn_hop (const KcDfn*);
 size_t kc_dfn_num_bands (const KcDfn*);
 size_t kc_dfn_band_widths (const KcDfn*, uint32_t* out);
 float  kc_dfn_process (KcDfn*, const float* input, float* gains);
+int32_t kc_dfn_selftest (const float* in, float* out, size_t n);
 #ifdef __cplusplus
 }
 #endif

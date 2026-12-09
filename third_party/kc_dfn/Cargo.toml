@@ -10,6 +10,7 @@ crate-type = ["staticlib"]
 
 [dependencies]
 deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet", rev = "7b14b89", default-features = false, features = ["tract", "default-model-ll"] }
+ndarray = "0.15"
 
 # Pin tract to the version DeepFilterNet rev 7b14b89 was built with (newer tract breaks its API)
 tract-core = "=0.21.4"

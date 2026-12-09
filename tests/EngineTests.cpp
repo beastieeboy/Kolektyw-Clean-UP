@@ -133,6 +133,19 @@ int main (int argc, char** argv)
         }
     }
 
+
+    // 0b) Stock libDF enhancement on voice + pink noise (reference that the model works at all)
+    {
+        Buf pink = makePink (fs, 8.0, 21); scaleTo (pink, -30);
+        Buf vo = makeVoice (fs, 8.0, 22); scaleTo (vo, -20);
+        Buf x (pink.size()), y (pink.size(), 0.0f), yn (pink.size(), 0.0f);
+        for (size_t i = 0; i < x.size(); ++i) x[i] = pink[i] + vo[i];
+        const int r1 = kc_dfn_selftest (x.data(), y.data(), x.size());
+        const int r2 = kc_dfn_selftest (pink.data(), yn.data(), pink.size());
+        std::printf ("selftest rc %d/%d: mix in %.1f out %.1f dB | noise-only in %.1f out %.1f dB\n", r1, r2,
+                     rmsDb (x, 4 * fs, x.size()), rmsDb (y, 4 * fs, y.size()), rmsDb (pink, 4 * fs, pink.size()), rmsDb (yn, 4 * fs, yn.size()));
+    }
+
     // 1) ERB layout must match libDF (32 bands, 481 bins)
     {
         int w[kc::CleanEngine::numBands]; kc::CleanEngine::erbBandWidths (w);

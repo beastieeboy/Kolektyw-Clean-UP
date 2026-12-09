@@ -19,3 +19,4 @@ float  kc_dfn_process (KcDfn*, const float* in, float* g)
     return (float) db + 30.0f;
 }
 }
+extern "C" int32_t kc_dfn_selftest (const float* in, float* out, size_t n) { for (size_t i = 0; i < n; ++i) out[i] = in[i]; return 0; }
