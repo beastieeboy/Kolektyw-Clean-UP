@@ -44,7 +44,7 @@ juce_add_plugin(KolektywClean
     BUNDLE_ID "pl.kolektyw.clean"
     PLUGIN_MANUFACTURER_CODE Klkt
     PLUGIN_CODE KCln
-    FORMATS VST3 AU Standalone
+    FORMATS VST3
     PRODUCT_NAME "Kolektyw Clean"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
@@ -52,7 +52,6 @@ juce_add_plugin(KolektywClean
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     VST3_CATEGORIES Fx Restoration
-    AU_MAIN_TYPE kAudioUnitType_Effect
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
 set(KC_SOURCES Source/PluginProcessor.cpp Source/PluginEditor.cpp)
