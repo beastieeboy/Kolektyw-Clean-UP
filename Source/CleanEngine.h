@@ -1,17 +1,17 @@
 #pragma once
 // Kolektyw Clean 2 – zero-latency neural noise reduction.
 //
-// Audio path:  input -> cascade of 32 SVF filters (low shelf, 30 bells, high shelf) -> output.
-//              No look-ahead, no FFT in the audio path => 0 samples latency.
-// Side chain:  mono sum -> 48 kHz -> DeepFilterNet3 low-latency (MIT/Apache, zero look-ahead)
-//              every 10 ms -> 32 ERB gains -> re-mix with attenuation limit
-//              (out = voice + lim * rest) -> least-squares map to filter gains -> smoothing.
-// The network runs on a worker thread (real-time mode) or inline (offline / tests).
+// Audio path:  input -> time-varying MINIMUM-PHASE FIR (direct convolution, no block delay)
+//              -> output. No look-ahead, no FFT block in the audio path => 0 samples latency.
+// Side chain:  mono sum -> 48 kHz -> DeepFilterNet3 low-latency (MIT/Apache, zero look-ahead,
+//              full ERB-mask + deep-filter stages) every 10 ms -> 32 ERB band gains measured as
+//              sqrt(E_enhanced / E_noisy) -> re-mix with attenuation limit
+//              (out = voice + lim * rest) -> smoothing -> min-phase FIR design (cepstrum).
+// Filter changes are applied by interpolating FIR coefficients over a few milliseconds.
 
 #include <array>
 #include <atomic>
 #include <cmath>
-#include <memory>
 #include <thread>
 #include <vector>
 
@@ -25,9 +25,10 @@ class CleanEngine
 public:
     static constexpr int numBands   = 32;     // DeepFilterNet ERB bands
     static constexpr int frameSize  = 480;    // DFN hop @ 48 kHz (10 ms)
-    static constexpr int subBlock   = 16;     // coefficient update interval (samples)
-    static constexpr int gridPoints = 192;    // least-squares evaluation grid
+    static constexpr int subBlock   = 16;     // coefficient interpolation step (samples)
     static constexpr int queueSlots = 8;
+    static constexpr int maxFir     = 2048;
+    static constexpr int designN    = 8192;   // cepstrum FFT size
 
     CleanEngine();
     ~CleanEngine();
@@ -46,6 +47,7 @@ public:
     void process (float* const* channels, int numChannels, int numSamples, int sideChainChannels = -1) noexcept;
 
     bool isModelLoaded() const noexcept { return dfn != nullptr; }
+    int  firLength() const noexcept { return firLen; }
 
     // Metering (UI thread reads)
     std::array<std::atomic<float>, numBands> meterBandDb {};
@@ -53,56 +55,50 @@ public:
     std::atomic<float> meterVad   { 0.0f };    // 0..1 from the network's local SNR
     std::atomic<int>   droppedFrames { 0 };
 
-    // tuning (public for tests)
-    float openMs = 2.0f, closeMs = 25.0f;
+    // tuning (public for tests); set before prepare()
+    float openMs = 2.0f, closeMs = 60.0f, fadeMs = 4.0f;
 
-    // Diagnostics for tests
-    void   debugTargetAndRealised (const float* bandGainsLin, float amount,
-                                   std::vector<double>& freqs, std::vector<double>& targetDb,
-                                   std::vector<double>& realisedDb);
+    // Diagnostics for tests: target vs realised magnitude (dB) for given band gains
+    void debugTargetAndRealised (const float* bandGainsLin, float amount,
+                                 std::vector<double>& freqs, std::vector<double>& targetDb,
+                                 std::vector<double>& realisedDb);
     static void erbBandWidths (int* widthsOut);   // bins (50 Hz) per band, same as libDF erb_fb
 
 private:
-    enum class Kind { lowShelf, bell, highShelf };
-    struct FilterDef { Kind kind; double freq; double q; };
-    struct Coeffs { float a1 = 1, a2 = 0, a3 = 0, m0 = 1, m1 = 0, m2 = 0; };
-    struct State  { float ic1 = 0, ic2 = 0; };
-
-    void designFilters();
-    void buildSolver();
-    static Coeffs makeCoeffs (const FilterDef& d, double sampleRate, double gainDb);
-    static double responseDb (const FilterDef& d, double sampleRate, double gainDb, double f);
-    void realisedOnGrid (const float* filterDb, float* out) const;
     void bandTargets (const float* gains, float attenDb, float* bandDb) const;
-    void gridTarget (const float* bandDb, float* t) const;
-    void solveFilters (const float* bandDb, float* filterDbOut) const;
+    double curveDbAt (const float* bandDb, double f) const;
+    bool designFir (const float* bandDb, float* h) noexcept;   // returns true if identity
+    void fft (float* re, float* im, bool inverse) noexcept;
 
-    void onFrameComplete() noexcept;                       // audio thread
-    void consumeResults() noexcept;                        // audio thread
-    float computeGains (const float* frame, float* gains) noexcept;   // any thread
-    void applyNewGains (const float* gains, float lsnr) noexcept;
-    void updateCoeffs() noexcept;
+    void onFrameComplete() noexcept;
+    void consumeResults() noexcept;
+    float computeGains (const float* frame, float* gains) noexcept;
+    void applyNewGains (const float* gains, float lsnr, bool fromNetwork) noexcept;
     void workerLoop();
 
     double fs = 48000.0;
     int maxCh = 2;
+    int firLen = 512;
+    int fadeLen = 192;
 
     std::array<double, numBands> bandCentre {};
-    std::array<FilterDef, numBands> defs {};
-    std::array<Coeffs,   numBands> coeffs {};
-    std::vector<std::array<State, numBands>> states;   // per channel
 
-    std::vector<float> solver;          // numBands x gridPoints
-    std::array<double, gridPoints> gridFreq {};
-    std::array<double, gridPoints> gridTan {};
-    std::array<int,    gridPoints> gridIdx {};
-    std::array<float,  gridPoints> gridFrac {};
+    // design scratch (preallocated, used on the audio thread)
+    std::vector<float> dRe, dIm, twRe, twIm;
+    std::vector<int> bitrev;
+    std::vector<float> taper;
 
-    std::array<float, numBands> curDb {}, tgtDb {};     // filter gains (dB)
+    // FIR state
+    std::vector<float> hFrom, hTo, hNow;
+    bool  identityTo = true, identityNow = true;
+    float fadePos = 1.0f, fadeStep = 0.1f;
+    std::vector<std::vector<float>> hist;   // per channel, 2 * firLen (mirrored ring)
+    int histPos = 0;
+
+    std::array<float, numBands> smDb {};    // smoothed band gains (dB)
     std::array<float, numBands> lastGains {};
     float lastLsnr = 0.0f;
-    bool  newTarget = false;
-    float openCoef = 0.5f, closeCoef = 0.05f;
+    float openK = 1.0f, closeK = 0.2f;
 
     // side chain
     KcDfn* dfn = nullptr;

@@ -188,23 +188,34 @@ int main (int argc, char** argv)
         check (outPk <= 1.12f * inPk, "no overshoot on tone burst");
     }
 
-    // 5) Mapping accuracy on smooth random masks
+    // 5) Mapping accuracy: smooth random masks and single open bands (vocal harmonics)
     {
         kc::CleanEngine e; e.prepare (fs, 1, false);
+        std::printf ("FIR length %d taps\n", e.firLength());
         std::mt19937 rng (7); std::uniform_real_distribution<float> u (0, 1);
         for (float amt : { 1.0f, 0.5f, 0.25f })
         {
-            double acc = 0; int cnt = 0;
+            double acc = 0; int cnt = 0; double maxOver = -99;
             for (int trial = 0; trial < 40; ++trial)
             {
                 float g[kc::CleanEngine::numBands]; float v = u (rng);
                 for (int b = 0; b < kc::CleanEngine::numBands; ++b) { v = std::clamp (v + 0.35f * (u (rng) - 0.5f), 0.0f, 1.0f); g[b] = v; }
                 std::vector<double> f, t, r; e.debugTargetAndRealised (g, amt, f, t, r);
-                for (size_t i = 0; i < f.size(); ++i) if (f[i] > 40 && f[i] < 18000) { acc += (t[i] - r[i]) * (t[i] - r[i]); ++cnt; }
+                for (size_t i = 0; i < f.size(); ++i) if (f[i] > 40 && f[i] < 18000) { acc += (t[i] - r[i]) * (t[i] - r[i]); ++cnt; maxOver = std::max (maxOver, r[i]); }
             }
             const double rms = std::sqrt (acc / cnt);
-            std::printf ("mapping rms error @amount %.2f: %.2f dB\n", amt, rms);
-            check (rms < 3.0, "filter mapping error < 3 dB rms");
+            std::printf ("mapping rms error @amount %.2f: %.2f dB, max realised %+.2f dB\n", amt, rms, maxOver);
+            check (rms < 2.0, "smooth masks: FIR error < 2 dB rms");
+            check (maxOver < 0.5, "smooth masks: no boost above 0 dB");
+        }
+        for (int pb : { 2, 6, 10, 16, 22 })
+        {
+            float g[kc::CleanEngine::numBands]; for (int b = 0; b < kc::CleanEngine::numBands; ++b) g[b] = b == pb ? 1.0f : 0.0f;
+            std::vector<double> f, t, r; e.debugTargetAndRealised (g, 1.0f, f, t, r);
+            size_t im = 0; for (size_t i = 0; i < f.size(); ++i) if (t[i] > t[im]) im = i;
+            const double best = r[im], tmax = t[im];
+            std::printf ("single open band %d @ -40 dB floor: realised at peak %+.1f dB (target %+.1f) @ %.0f Hz\n", pb, best, tmax, f[im]);
+            check (best > -6.0 || tmax < -1.0, "single open band passes (> -6 dB)");
         }
     }
 
@@ -237,12 +248,12 @@ int main (int argc, char** argv)
     // 7) CPU: stereo 30 s, inline network
     {
         kc::CleanEngine e; e.setAmount (0.8f); e.prepare (fs, 2, false);
-        Buf l = makePink (fs, 30.0, 5), r = makePink (fs, 30.0, 6); scaleTo (l, -25); scaleTo (r, -25);
+        Buf l = makePink (fs, 30.0, 5), r = makePink (fs, 30.0, 6); scaleTo (l, -38); scaleTo (r, -38);   // FIR active
         auto t0 = std::chrono::steady_clock::now();
         for (size_t p = 0; p < l.size(); p += 128) { float* c[2] = { l.data() + p, r.data() + p }; e.process (c, 2, 128); }
         const double sec = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
         std::printf ("CPU: %.2f %% of one core (stereo 48k/128, network inline, model=%d)\n", 100.0 * sec / 30.0, (int) KC_HAVE_DFN);
-        check (sec / 30.0 < 0.15, "CPU < 15 % of one core");
+        check (sec / 30.0 < 0.25, "CPU < 25 % of one core");
     }
 
     std::printf ("%s (%d failures)\n", failures ? "FAILED" : "ALL PASSED", failures);
