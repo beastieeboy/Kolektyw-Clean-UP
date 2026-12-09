@@ -1,0 +1,57 @@
+name: build
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DKC_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build --config Release --target KolektywClean_VST3 KolektywClean_AU KolektywClean_Standalone EngineTests -- -quiet
+      - name: Engine tests
+        run: |
+          mkdir -p testout
+          ./build/Release/EngineTests testout || ./build/EngineTests testout
+      - name: Sign (ad-hoc) and package
+        run: |
+          A=build/KolektywClean_artefacts/Release
+          codesign --force --deep -s - "$A/VST3/Kolektyw Clean.vst3"
+          codesign --force --deep -s - "$A/AU/Kolektyw Clean.component"
+          codesign --force --deep -s - "$A/Standalone/Kolektyw Clean.app"
+          mkdir -p dist
+          ditto -c -k --keepParent "$A/VST3/Kolektyw Clean.vst3" dist/KolektywClean-macOS-VST3.zip
+          ditto -c -k --keepParent "$A/AU/Kolektyw Clean.component" dist/KolektywClean-macOS-AU.zip
+          ditto -c -k --keepParent "$A/Standalone/Kolektyw Clean.app" dist/KolektywClean-macOS-Standalone.zip
+          file "$A/VST3/Kolektyw Clean.vst3/Contents/MacOS/Kolektyw Clean"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*.zip
+
+  publish:
+    needs: macos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos
+          path: dist
+      - name: Push zips to 'builds' branch
+        run: |
+          cd dist
+          git init -q
+          git config user.name "ci"
+          git config user.email "ci@users.noreply.github.com"
+          git checkout -q -b builds
+          echo "Build ${GITHUB_SHA}" > BUILD.txt
+          git add -A
+          git commit -q -m "Build ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" builds
