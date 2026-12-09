@@ -147,6 +147,7 @@ void CleanEngine::reset()
     std::fill (clampEnv.begin(), clampEnv.end(), 0.0f); std::fill (clampGain.begin(), clampGain.end(), 1.0f);
     amountUsed = -1.0f;
     scFill = 0; scPhase = 0.0; scPrev = 0.0f;
+    midE = sideE = 0.0; sideDominant = false;
     subPos = 0;
     inWrite.store (0); inRead.store (0); outWrite.store (0); outRead.store (0);
     aa1.z1 = aa1.z2 = aa2.z1 = aa2.z2 = 0.0f;
@@ -270,7 +271,8 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
     {
         // singing over music: the network's local SNR stays low, so also open when the network
         // keeps a meaningful part of the vocal-band energy
-        if (lsnr > vadOnDb || keep > keepOn) { voiceOn = true; holdLeft = holdFrames; }
+        if (sideDominant) { voiceOn = false; holdLeft = 0; }
+        else if (lsnr > vadOnDb || keep > keepOn) { voiceOn = true; holdLeft = holdFrames; }
         else if ((lsnr > vadOffDb || keep > keepOff) && voiceOn) holdLeft = holdFrames;
         else if (holdLeft > 0) --holdLeft;
         else voiceOn = false;
@@ -419,6 +421,7 @@ void CleanEngine::process (float* const* ch, int numCh, int numSamples, int scCh
             float m = 0.0f;
             for (int c = 0; c < scCh; ++c) m += ch[c][pos + i];
             m *= invCh;
+            if (scCh == 2) { const float sd = 0.5f * (ch[0][pos + i] - ch[1][pos + i]); midE += (double) m * m; sideE += (double) sd * sd; }
             if (needAA) { m = aa1.tick (m); m = aa2.tick (m); }
 
             scPhase += outPerIn;
@@ -427,7 +430,12 @@ void CleanEngine::process (float* const* ch, int numCh, int numSamples, int scCh
                 scPhase -= 1.0;
                 const float frac = (float) (1.0 - scPhase / outPerIn);
                 scBuf[(size_t) scFill++] = scPrev + (m - scPrev) * std::clamp (frac, 0.0f, 1.0f);
-                if (scFill == frameSize) { onFrameComplete(); scFill = 0; }
+                if (scFill == frameSize)
+                {
+                    sideDominant = sideE > 3.0 * midE + 1e-12;
+                    midE = sideE = 0.0;
+                    onFrameComplete(); scFill = 0;
+                }
             }
             scPrev = m;
         }

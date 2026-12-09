@@ -256,6 +256,18 @@ int main (int argc, char** argv)
         check (sec / 30.0 < 0.25, "CPU < 25 % of one core");
     }
 
+
+    // 8) Anti-phase background (L = -R) must be reduced like any background
+    {
+        kc::CleanEngine e; e.setAmount (0.6f); e.prepare (fs, 2, false);
+        Buf l = makePink (fs, 6.0, 31); scaleTo (l, -30); Buf r = l; for (auto& v : r) v = -v;
+        Buf li = l;
+        for (size_t p = 0; p < l.size(); p += 128) { float* c[2] = { l.data() + p, r.data() + p }; e.process (c, 2, 128); }
+        const double red = rmsDb (li, 2 * fs, li.size()) - rmsDb (l, 2 * fs, l.size());
+        std::printf ("anti-phase noise reduction @60%%: %.1f dB\n", red);
+        check (red > 20.0, "anti-phase background reduced");
+    }
+
     std::printf ("%s (%d failures)\n", failures ? "FAILED" : "ALL PASSED", failures);
     return failures ? 1 : 0;
 }

@@ -117,6 +117,8 @@ private:
     KcDfn* dfn = nullptr;
     std::array<float, frameSize> scBuf {};
     int scFill = 0;
+    double midE = 0.0, sideE = 0.0;
+    bool sideDominant = false;      // frame energy mostly in L-R: background by definition
     double scPhase = 0.0;
     float scPrev = 0.0f;
     float amountTarget = 0.5f, amountUsed = -1.0f;
