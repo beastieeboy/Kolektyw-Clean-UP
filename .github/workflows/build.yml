@@ -12,26 +12,39 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Build DeepFilterNet3 bridge (Rust, universal)
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cd third_party/kc_dfn
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+          mkdir -p ../../dfnlib
+          lipo -create target/aarch64-apple-darwin/release/libkc_dfn.a target/x86_64-apple-darwin/release/libkc_dfn.a -output ../../dfnlib/libkc_dfn.a
+          lipo -info ../../dfnlib/libkc_dfn.a
+          ls -lh ../../dfnlib/libkc_dfn.a
       - name: Configure
-        run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DKC_BUILD_TESTS=ON
+        run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DKC_BUILD_TESTS=ON -DKC_DFN_LIB="$PWD/dfnlib/libkc_dfn.a"
       - name: Build
         run: cmake --build build --config Release --target KolektywClean_VST3 EngineTests -- -quiet
       - name: Engine tests
         continue-on-error: true
         run: |
-          mkdir -p testout
-          ./build/Release/EngineTests testout
+          mkdir -p testout dist
+          ./build/Release/EngineTests testout 2>&1 | tee dist/engine-tests.txt
       - name: Sign (ad-hoc) and package
         run: |
           A=build/KolektywClean_artefacts/Release
           codesign --force --deep -s - "$A/VST3/Kolektyw Clean.vst3"
           mkdir -p dist
+          cp testout/*.wav dist/ 2>/dev/null || true
           ditto -c -k --keepParent "$A/VST3/Kolektyw Clean.vst3" dist/KolektywClean-macOS-VST3.zip
           file "$A/VST3/Kolektyw Clean.vst3/Contents/MacOS/Kolektyw Clean"
       - uses: actions/upload-artifact@v4
         with:
           name: macos
-          path: dist/*.zip
+          path: dist/*
 
   publish:
     needs: macos

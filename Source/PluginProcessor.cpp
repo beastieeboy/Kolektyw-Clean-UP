@@ -8,7 +8,6 @@ KolektywCleanProcessor::KolektywCleanProcessor()
       apvts (*this, nullptr, "STATE", kc::params::createLayout())
 {
     amountParam  = apvts.getRawParameterValue (kc::params::amount);
-    protectParam = apvts.getRawParameterValue (kc::params::protect);
     bypassParam  = dynamic_cast<juce::AudioParameterBool*> (apvts.getParameter (kc::params::bypass));
 }
 
@@ -22,9 +21,8 @@ bool KolektywCleanProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
 void KolektywCleanProcessor::prepareToPlay (double sampleRate, int)
 {
     fs = sampleRate;
-    engine.prepare (sampleRate, juce::jmax (1, getTotalNumOutputChannels()));
     engine.setAmount (amountParam->load() * 0.01f);
-    engine.reset();
+    engine.prepare (sampleRate, juce::jmax (1, getTotalNumOutputChannels()), ! isNonRealtime());
     setLatencySamples (0);
 }
 
@@ -38,7 +36,6 @@ void KolektywCleanProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
 
     const bool bypassed = bypassParam != nullptr && bypassParam->get();
     engine.setAmount (bypassed ? 0.0f : amountParam->load() * 0.01f);
-    engine.onsetProtect = protectParam->load() > 0.5f;
     engine.process (buffer.getArrayOfWritePointers(), numOut, buffer.getNumSamples());
 
     lastProcessMs.store (juce::Time::getMillisecondCounter(), std::memory_order_relaxed);
@@ -50,6 +47,8 @@ void KolektywCleanProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         cpuLoad.store (cpuLoad.load() * 0.95f + load * 0.05f, std::memory_order_relaxed);
     }
 }
+
+void KolektywCleanProcessor::releaseResources() { engine.release(); }
 
 void KolektywCleanProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {

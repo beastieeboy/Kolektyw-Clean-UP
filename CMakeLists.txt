@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(KolektywClean VERSION 1.2.0 LANGUAGES C CXX)
+project(KolektywClean VERSION 2.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -14,26 +14,31 @@ else()
     FetchContent_MakeAvailable(juce)
 endif()
 
-# ---- RNNoise (BSD-3-Clause, Xiph.Org / Jean-Marc Valin), v0.1 model, gain-only API added
-add_library(rnnoise_kc STATIC
-    third_party/rnnoise/src/denoise.c
-    third_party/rnnoise/src/celt_lpc.c
-    third_party/rnnoise/src/kiss_fft.c
-    third_party/rnnoise/src/pitch.c
-    third_party/rnnoise/src/rnn.c
-    third_party/rnnoise/src/rnn_data.c)
-target_include_directories(rnnoise_kc PUBLIC third_party/rnnoise/include PRIVATE third_party/rnnoise/src)
-set_target_properties(rnnoise_kc PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
-if(MSVC)
-    target_compile_options(rnnoise_kc PRIVATE /O2 /W0 /D_USE_MATH_DEFINES)
+# ---- DeepFilterNet3 bridge (Rust staticlib, MIT/Apache). Built in CI and passed as KC_DFN_LIB.
+set(KC_DFN_LIB "" CACHE FILEPATH "Path to libkc_dfn.a (Rust). Empty = test stub")
+if(KC_DFN_LIB)
+    add_library(kc_dfn STATIC IMPORTED)
+    set_target_properties(kc_dfn PROPERTIES IMPORTED_LOCATION "${KC_DFN_LIB}")
+    target_include_directories(kc_dfn INTERFACE third_party/kc_dfn)
+    if(APPLE)
+        target_link_libraries(kc_dfn INTERFACE "-framework CoreFoundation" "-framework Security" "-framework Accelerate" resolv iconv)
+    else()
+        target_link_libraries(kc_dfn INTERFACE pthread dl m)
+    endif()
+    set(KC_HAVE_DFN 1)
 else()
-    target_compile_options(rnnoise_kc PRIVATE -O3 -w)
-    target_link_libraries(rnnoise_kc PUBLIC m)
+    message(WARNING "KC_DFN_LIB not set: building with the test stub (NO neural network)")
+    add_library(kc_dfn STATIC tests/kc_dfn_stub.cpp)
+    target_include_directories(kc_dfn PUBLIC third_party/kc_dfn)
+    set_target_properties(kc_dfn PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    set(KC_HAVE_DFN 0)
 endif()
 
+find_package(Threads REQUIRED)
 add_library(kc_engine STATIC Source/CleanEngine.cpp)
 target_include_directories(kc_engine PUBLIC Source)
-target_link_libraries(kc_engine PUBLIC rnnoise_kc)
+target_link_libraries(kc_engine PUBLIC kc_dfn Threads::Threads)
+target_compile_definitions(kc_engine PUBLIC KC_HAVE_DFN=${KC_HAVE_DFN})
 set_target_properties(kc_engine PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(NOT MSVC)
     target_compile_options(kc_engine PRIVATE -O3)
@@ -65,6 +70,7 @@ target_link_libraries(KolektywClean PRIVATE kc_engine
 if(KC_BUILD_TESTS)
     add_executable(EngineTests tests/EngineTests.cpp)
     target_link_libraries(EngineTests PRIVATE kc_engine)
+    target_include_directories(EngineTests PRIVATE third_party/kc_dfn)
 
     juce_add_console_app(PluginTests PRODUCT_NAME "PluginTests")
     target_sources(PluginTests PRIVATE tests/PluginTests.cpp ${KC_SOURCES})

@@ -1,0 +1,19 @@
+[package]
+name = "kc_dfn"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Kolektyw Clean: DeepFilterNet3 (low-latency) side-chain mask extractor with a C API"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet", rev = "7b14b89", default-features = false, features = ["tract", "default-model-ll"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = false

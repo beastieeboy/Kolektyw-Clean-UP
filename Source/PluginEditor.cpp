@@ -72,10 +72,10 @@ void ReductionDisplay::paint (juce::Graphics& g)
     g.fillRoundedRectangle (r, 8.0f);
 
     auto plot = r.reduced (14.0f, 14.0f).withTrimmedBottom (14.0f).withTrimmedLeft (34.0f);
-    const float maxDb = 30.0f;
+    const float maxDb = 40.0f;
 
     g.setFont (juce::FontOptions (10.0f));
-    for (int db = 0; db <= 30; db += 10)
+    for (int db = 0; db <= 40; db += 10)
     {
         const float yy = plot.getY() + plot.getHeight() * db / maxDb;
         g.setColour (theme::panelHi);
@@ -98,9 +98,9 @@ void ReductionDisplay::paint (juce::Graphics& g)
     }
 
     g.setColour (theme::textDim);
-    const char* labels[] = { "0", "1k", "4k", "20k" };
-    const int idx[] = { 0, 5, 13, 21 };
-    for (int k = 0; k < 4; ++k)
+    const char* labels[] = { "0", "500", "1k", "4k", "20k" };
+    const int idx[] = { 0, 5, 10, 20, 30 };
+    for (int k = 0; k < 5; ++k)
         g.drawText (labels[k], juce::Rectangle<float> (plot.getX() + idx[k] * bw - 10, plot.getBottom() + 2, bw + 20, 12),
                     juce::Justification::centred);
 }
@@ -108,18 +108,16 @@ void ReductionDisplay::paint (juce::Graphics& g)
 KolektywCleanEditor::KolektywCleanEditor (KolektywCleanProcessor& p)
     : AudioProcessorEditor (&p), proc (p), display (p.engine),
       amountAtt (p.apvts, params::amount, amount),
-      protectAtt (p.apvts, params::protect, protect),
       bypassAtt (p.apvts, params::bypass, bypass)
 {
     setLookAndFeel (&lnf);
     amount.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
     amount.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 90, 22);
     amount.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
-    amount.setDoubleClickReturnValue (true, 65.0);
+    amount.setDoubleClickReturnValue (true, 50.0);
     amount.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     amount.setColour (juce::Slider::textBoxTextColourId, theme::text);
     addAndMakeVisible (amount);
-    addAndMakeVisible (protect);
     addAndMakeVisible (bypass);
     addAndMakeVisible (display);
     setSize (560, 330);
@@ -190,8 +188,7 @@ void KolektywCleanEditor::paint (juce::Graphics& g)
 void KolektywCleanEditor::resized()
 {
     amount.setBounds (18, 80, 190, 190);
-    protect.setBounds (18, 284, 150, 28);
-    bypass.setBounds (178, 284, 80, 28);
+    bypass.setBounds (63, 284, 100, 28);
     display.setBounds (226, 62, getWidth() - 244, 200);
 }
 
@@ -205,7 +202,7 @@ void KolektywCleanEditor::timerCallback()
     const bool bypassed = proc.apvts.getRawParameterValue (params::bypass)->load() > 0.5f;
     const bool processing = juce::Time::getMillisecondCounter() - proc.lastProcessMs.load() < 300;
     const float amt = proc.apvts.getRawParameterValue (params::amount)->load();
-    const float target = (! bypassed && processing && amt > 0.5f) ? 0.55f + 0.45f * juce::jlimit (0.0f, 1.0f, -avgShown / 10.0f) : 0.0f;
+    const float target = (! bypassed && processing && amt > 0.5f) ? 0.55f + 0.45f * juce::jlimit (0.0f, 1.0f, -avgShown / 15.0f) : 0.0f;
     const float newGlow = glow + 0.2f * (target - glow);
     if (std::abs (newGlow - glow) > 0.003f) { glow = newGlow; repaint (0, 0, getWidth(), 60); }
 

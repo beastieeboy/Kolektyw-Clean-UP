@@ -38,10 +38,10 @@ private:
     KolektywCleanProcessor& proc;
     KcLookAndFeel lnf;
     juce::Slider amount;
-    juce::ToggleButton protect { "TRANSIENT PROTECT" }, bypass { "BYPASS" };
+    juce::ToggleButton bypass { "BYPASS" };
     ReductionDisplay display;
     juce::AudioProcessorValueTreeState::SliderAttachment amountAtt;
-    juce::AudioProcessorValueTreeState::ButtonAttachment protectAtt, bypassAtt;
+    juce::AudioProcessorValueTreeState::ButtonAttachment bypassAtt;
     float avgShown = 0.0f, vadShown = 0.0f, cpuShown = 0.0f, glow = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KolektywCleanEditor)

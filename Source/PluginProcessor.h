@@ -10,7 +10,7 @@ public:
     ~KolektywCleanProcessor() override = default;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
-    void releaseResources() override {}
+    void releaseResources() override;
     bool isBusesLayoutSupported (const BusesLayout&) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
@@ -42,7 +42,6 @@ public:
 
 private:
     std::atomic<float>* amountParam = nullptr;
-    std::atomic<float>* protectParam = nullptr;
     juce::AudioParameterBool* bypassParam = nullptr;
     double fs = 48000.0;
 

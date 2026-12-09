@@ -17,6 +17,7 @@ int main (int argc, char** argv)
 
     KolektywCleanProcessor p;
     p.setPlayConfigDetails (2, 2, 48000.0, 256);
+    p.setNonRealtime (true);
     p.prepareToPlay (48000.0, 256);
     check (p.getLatencySamples() == 0, "Reported latency = 0 samples");
 
