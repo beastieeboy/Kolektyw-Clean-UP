@@ -115,6 +115,7 @@ void CleanEngine::prepare (double sampleRate, int maxChannels, bool realtimeWork
     const double frameMs = 1000.0 * frameSize / 48000.0;
     openK  = (float) (1.0 - std::exp (-frameMs / std::max (0.1f, openMs)));
     closeK = (float) (1.0 - std::exp (-frameMs / std::max (0.1f, closeMs)));
+    closeVoiceK = (float) (1.0 - std::exp (-frameMs / std::max (0.1f, closeVoiceMs)));
     holdFrames = std::max (0, (int) std::lround (holdMs / frameMs));
 
     dfn = kc_dfn_create();
@@ -285,7 +286,7 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
         {
             const float l = g[std::max (0, b - 1)], c = g[b], r = g[std::min (numBands - 1, b + 1)];
             const float m = std::clamp ((1.0f - 2.0f * freqSmooth) * c + freqSmooth * (l + r), 0.0f, 1.0f);
-            gEff[(size_t) b] = std::pow (m, maskExponent);
+            gEff[(size_t) b] = std::pow (std::min (1.0f, m / maskUnity), maskExponent);
         }
     }
 
@@ -297,7 +298,7 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
     {
         float& s = smDb[(size_t) b];
         const float d = tgt[(size_t) b] - s;
-        s += (d > 0.0f ? openK : closeK) * d;
+        s += (d > 0.0f ? openK : (voiceOn ? closeVoiceK : closeK)) * d;
         if (std::abs (tgt[(size_t) b] - s) < 0.05f) s = tgt[(size_t) b];
         meterBandDb[(size_t) b].store (s, std::memory_order_relaxed);
         avg += s;

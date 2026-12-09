@@ -62,6 +62,8 @@ public:
     float keepOn = 0.12f, keepOff = 0.10f;   // fraction of vocal-band energy kept by the network
     bool  voiceGate = true;
     float maskExponent = 0.75f;     // < 1 protects the voice (softer mask)
+    float maskUnity = 0.75f;        // mask at/above this -> exactly 1 (0 dB): confident voice is untouched
+    float closeVoiceMs = 150.0f;    // slower closing while a phrase is running (less pumping)
     float freqSmooth = 0.15f;       // neighbour-band weight
 
     // Diagnostics for tests: target vs realised magnitude (dB) for given band gains
@@ -111,7 +113,7 @@ private:
     float lastLsnr = 0.0f;
     bool  voiceOn = false;
     int   holdLeft = 0, holdFrames = 30;
-    float openK = 1.0f, closeK = 0.2f;
+    float openK = 1.0f, closeK = 0.2f, closeVoiceK = 0.06f;
 
     // side chain
     KcDfn* dfn = nullptr;
