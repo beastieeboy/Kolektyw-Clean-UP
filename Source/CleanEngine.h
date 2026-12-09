@@ -28,7 +28,7 @@ public:
     static constexpr int subBlock   = 16;     // coefficient interpolation step (samples)
     static constexpr int queueSlots = 8;
     static constexpr int maxFir     = 2048;
-    static constexpr int designN    = 8192;   // cepstrum FFT size
+    static constexpr int designN    = 8192;   // max cepstrum FFT size
 
     CleanEngine();
     ~CleanEngine();
@@ -56,10 +56,12 @@ public:
     std::atomic<int>   droppedFrames { 0 };
 
     // tuning (public for tests); set before prepare()
-    float openMs = 2.0f, closeMs = 60.0f, fadeMs = 4.0f;
+    float openMs = 2.0f, closeMs = 40.0f, fadeMs = 4.0f;
     // voice gate: outside sung/spoken phrases the background is held at the full limit
-    float vadOnDb = 6.0f, vadOffDb = 0.0f, holdMs = 300.0f;
+    float vadOnDb = 6.0f, vadOffDb = 0.0f, holdMs = 150.0f;
     bool  voiceGate = true;
+    float maskExponent = 0.75f;     // < 1 protects the voice (softer mask)
+    float freqSmooth = 0.15f;       // neighbour-band weight
 
     // Diagnostics for tests: target vs realised magnitude (dB) for given band gains
     void debugTargetAndRealised (const float* bandGainsLin, float amount,
@@ -83,6 +85,11 @@ private:
     int maxCh = 2;
     int firLen = 512;
     int fadeLen = 192;
+    int dN = 4096;                          // cepstrum FFT size in use
+    std::array<float, numBands> designedDb {};
+    // output clamp: |y| never above the recent input peak
+    std::vector<float> clampEnv, clampGain;
+    float envRel = 0.999f, gainRel = 0.99f;
 
     std::array<double, numBands> bandCentre {};
 

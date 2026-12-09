@@ -17,9 +17,9 @@ pub struct KcDfn {
 #[no_mangle]
 pub extern "C" fn kc_dfn_create() -> *mut KcDfn {
     // lsnr range of the model is [-15, 35]: never force a zero mask, always run both stages
-    // unless the frame is clean (> 35 dB).
+    // unless the frame is clean (> 35 dB); the deep-filter stage is skipped above 20 dB (CPU).
     let rp = RuntimeParams::default_with_ch(1)
-        .with_thresholds(-15.0, 35.0, 35.0)
+        .with_thresholds(-15.0, 35.0, 20.0)
         .with_post_filter(0.0);
     match DfTract::new(DfParams::default(), &rp) {
         Ok(m) => {

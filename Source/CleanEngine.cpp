@@ -89,9 +89,13 @@ void CleanEngine::prepare (double sampleRate, int maxChannels, bool realtimeWork
 
     hFrom.assign ((size_t) firLen, 0.0f); hTo = hFrom; hNow = hFrom;
     hist.assign ((size_t) maxCh, std::vector<float> ((size_t) firLen * 2, 0.0f));
+    clampEnv.assign ((size_t) maxCh, 0.0f); clampGain.assign ((size_t) maxCh, 1.0f);
+    envRel  = (float) std::exp (-1.0 / (0.020 * fs));
+    gainRel = (float) (1.0 - std::exp (-1.0 / (0.005 * fs)));
+    dN = std::clamp (firLen * 4, 4096, designN);
 
     // FFT tables
-    const int N = designN;
+    const int N = dN;
     dRe.assign ((size_t) N, 0.0f); dIm.assign ((size_t) N, 0.0f);
     twRe.resize ((size_t) N / 2); twIm.resize ((size_t) N / 2);
     for (int k = 0; k < N / 2; ++k) { twRe[(size_t) k] = (float) std::cos (2.0 * pi * k / N); twIm[(size_t) k] = (float) -std::sin (2.0 * pi * k / N); }
@@ -139,6 +143,8 @@ void CleanEngine::reset()
     smDb.fill (0.0f);
     lastGains.fill (1.0f);
     voiceOn = false; holdLeft = 0;
+    designedDb.fill (0.0f);
+    std::fill (clampEnv.begin(), clampEnv.end(), 0.0f); std::fill (clampGain.begin(), clampGain.end(), 1.0f);
     amountUsed = -1.0f;
     scFill = 0; scPhase = 0.0; scPrev = 0.0f;
     subPos = 0;
@@ -172,7 +178,7 @@ double CleanEngine::curveDbAt (const float* bandDb, double f) const
 
 void CleanEngine::fft (float* re, float* im, bool inverse) noexcept
 {
-    const int N = designN;
+    const int N = dN;
     for (int i = 0; i < N; ++i)
     {
         const int r = bitrev[(size_t) i];
@@ -209,7 +215,7 @@ bool CleanEngine::designFir (const float* bandDb, float* h) noexcept
         std::fill (h, h + firLen, 0.0f); h[0] = 1.0f;
         return true;
     }
-    const int N = designN;
+    const int N = dN;
     float* re = dRe.data(); float* im = dIm.data();
     const double ln10over20 = std::log (10.0) / 20.0;
     // log-magnitude, piecewise linear between band centres
@@ -266,7 +272,16 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork) n
         else voiceOn = false;
     }
     std::array<float, numBands> gEff {};
-    for (int b = 0; b < numBands; ++b) gEff[(size_t) b] = (voiceGate && ! voiceOn) ? 0.0f : g[b];
+    if (voiceGate && ! voiceOn) gEff.fill (0.0f);
+    else
+    {
+        for (int b = 0; b < numBands; ++b)
+        {
+            const float l = g[std::max (0, b - 1)], c = g[b], r = g[std::min (numBands - 1, b + 1)];
+            const float m = std::clamp ((1.0f - 2.0f * freqSmooth) * c + freqSmooth * (l + r), 0.0f, 1.0f);
+            gEff[(size_t) b] = std::pow (m, maskExponent);
+        }
+    }
 
     std::array<float, numBands> tgt {};
     bandTargets (gEff.data(), amountToDb (a), tgt.data());
@@ -288,6 +303,13 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork) n
     meterVad.store (voiceOn ? 1.0f : 0.0f, std::memory_order_relaxed);
 
     // new filter: start a coefficient fade from wherever we are now
+    float maxD = 0.0f;
+    for (int b = 0; b < numBands; ++b) maxD = std::max (maxD, std::abs (smDb[(size_t) b] - designedDb[(size_t) b]));
+    bool allZero = true;
+    for (int b = 0; b < numBands; ++b) if (smDb[(size_t) b] != 0.0f) { allZero = false; break; }
+    if (maxD < 0.1f && ! (allZero && ! identityTo)) return;   // nothing audible changed: keep the filter
+    designedDb = smDb;
+
     std::vector<float>& nxt = hFrom;     // reuse: hFrom <- hNow, then hTo <- design
     nxt = hNow;
     const bool id = designFir (smDb.data(), hTo.data());
@@ -417,7 +439,17 @@ void CleanEngine::process (float* const* ch, int numCh, int numSamples, int scCh
             {
                 p = (p == 0 ? L - 1 : p - 1);
                 hb[p] = hb[p + L] = x[i];
-                if (! identityNow) x[i] = dot (h, hb + p, L);
+                if (! identityNow)
+                {
+                    const float in = x[i], ax = std::abs (in);
+                    float& env = clampEnv[(size_t) c]; float& cg = clampGain[(size_t) c];
+                    env = ax > env ? ax : env * envRel;
+                    float y = dot (h, hb + p, L);
+                    cg += (1.0f - cg) * gainRel;
+                    const float ay = std::abs (y) * cg;
+                    if (ay > env && ay > 0.0f) cg *= env / ay;
+                    x[i] = y * cg;
+                }
             }
             endPos = p;
         }
