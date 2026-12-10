@@ -291,7 +291,8 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
             const float m = std::clamp ((1.0f - 2.0f * freqSmooth) * c + freqSmooth * (l + r), 0.0f, 1.0f);
             // unity (0 dB) only on frames with fresh voice evidence; during the hold tail the
             // plain mask is used, so gaps do not pass the background at full level
-            gEff[(size_t) b] = std::pow (std::min (1.0f, voiceStrong ? m / maskUnity : m), maskExponent);
+            gEff[(size_t) b] = voiceStrong ? std::pow (std::min (1.0f, m / maskUnity), maskExponent)
+                                            : m * m;   // hold tail: residual reverb/breath pushed down fast
         }
     }
 

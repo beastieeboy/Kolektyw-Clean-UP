@@ -56,10 +56,10 @@ public:
     std::atomic<int>   droppedFrames { 0 };
 
     // tuning (public for tests); set before prepare()
-    float openMs = 2.0f, closeMs = 40.0f, fadeMs = 4.0f;
+    float openMs = 2.0f, closeMs = 25.0f, fadeMs = 4.0f;
     // voice gate: outside sung/spoken phrases the background is held at the full limit
-    float vadOnDb = 6.0f, vadOffDb = 0.0f, holdMs = 150.0f;
-    float keepOn = 0.12f, keepOff = 0.10f;   // fraction of vocal-band energy kept by the network
+    float vadOnDb = 6.0f, vadOffDb = 0.0f, holdMs = 80.0f;
+    float keepOn = 0.20f, keepOff = 0.10f;   // fraction of vocal-band energy kept by the network
     bool  voiceGate = true;
     float maskExponent = 0.75f;     // < 1 protects the voice (softer mask)
     float maskUnity = 0.75f;        // mask at/above this -> exactly 1 (0 dB): confident voice is untouched
