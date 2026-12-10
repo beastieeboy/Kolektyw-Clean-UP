@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(KolektywClean VERSION 2.6.0 LANGUAGES C CXX)
+project(KolektywClean VERSION 2.7.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

@@ -59,7 +59,8 @@ public:
     float openMs = 2.0f, closeMs = 25.0f, fadeMs = 4.0f;
     // voice gate: outside sung/spoken phrases the background is held at the full limit
     float vadOnDb = 6.0f, vadOffDb = 0.0f, holdMs = 80.0f;
-    float keepOn = 0.20f, keepOff = 0.10f;   // fraction of vocal-band energy kept by the network
+    float keepOn = 0.15f, keepOff = 0.10f;
+    float tailMask = 0.30f, tailCloseMs = 80.0f;   // 2.7: word tails vs background in the hold tail   // fraction of vocal-band energy kept by the network
     bool  voiceGate = true;
     float maskExponent = 0.75f;     // < 1 protects the voice (softer mask)
     float maskUnity = 0.75f;        // mask at/above this -> exactly 1 (0 dB): confident voice is untouched
@@ -112,6 +113,8 @@ private:
     std::array<float, numBands> lastGains {};
     float lastLsnr = 0.0f;
     bool  voiceOn = false, voiceStrong = false;
+    float tailCloseK = 0.1f;
+    std::array<bool, numBands> tailBand {};
     int   holdLeft = 0, holdFrames = 30;
     float openK = 1.0f, closeK = 0.2f, closeVoiceK = 0.06f;
 

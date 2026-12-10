@@ -116,6 +116,7 @@ void CleanEngine::prepare (double sampleRate, int maxChannels, bool realtimeWork
     openK  = (float) (1.0 - std::exp (-frameMs / std::max (0.1f, openMs)));
     closeK = (float) (1.0 - std::exp (-frameMs / std::max (0.1f, closeMs)));
     closeVoiceK = (float) (1.0 - std::exp (-frameMs / std::max (0.1f, closeVoiceMs)));
+    tailCloseK = (float) (1.0 - std::exp (-frameMs / std::max (0.1f, tailCloseMs)));
     holdFrames = std::max (0, (int) std::lround (holdMs / frameMs));
 
     dfn = kc_dfn_create();
@@ -282,7 +283,7 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
         else voiceOn = false;
     }
     std::array<float, numBands> gEff {};
-    if (voiceGate && ! voiceOn) gEff.fill (0.0f);
+    if (voiceGate && ! voiceOn) { gEff.fill (0.0f); tailBand.fill (false); }
     else
     {
         for (int b = 0; b < numBands; ++b)
@@ -291,8 +292,11 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
             const float m = std::clamp ((1.0f - 2.0f * freqSmooth) * c + freqSmooth * (l + r), 0.0f, 1.0f);
             // unity (0 dB) only on frames with fresh voice evidence; during the hold tail the
             // plain mask is used, so gaps do not pass the background at full level
+            // hold tail: bands still carrying the word's decay (m >= tailMask) keep the plain mask and
+            // close at the slower tail rate; low-mask bands (background) get m^2 and close fast
             gEff[(size_t) b] = voiceStrong ? std::pow (std::min (1.0f, m / maskUnity), maskExponent)
-                                            : m * m;   // hold tail: residual reverb/breath pushed down fast
+                                           : (m >= tailMask ? std::pow (m, maskExponent) : m * m);
+            tailBand[(size_t) b] = ! voiceStrong && voiceOn && m >= tailMask;
         }
     }
 
@@ -304,7 +308,7 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
     {
         float& s = smDb[(size_t) b];
         const float d = tgt[(size_t) b] - s;
-        s += (d > 0.0f ? openK : (voiceStrong ? closeVoiceK : closeK)) * d;
+        s += (d > 0.0f ? openK : (voiceStrong ? closeVoiceK : (tailBand[(size_t) b] ? tailCloseK : closeK))) * d;
         if (std::abs (tgt[(size_t) b] - s) < 0.05f) s = tgt[(size_t) b];
         meterBandDb[(size_t) b].store (s, std::memory_order_relaxed);
         avg += s;
