@@ -22,7 +22,7 @@ pub extern "C" fn kc_dfn_create() -> *mut KcDfn {
     let rp = RuntimeParams::default_with_ch(1)
         .with_thresholds(-15.0, 35.0, 12.0)
         .with_post_filter(0.0);
-    match DfTract::new(DfParams::default(), &rp) {
+    match DfTract::new(kc_params(), &rp) {
         Ok(m) => {
             let ana = df::DFState::new(m.sr, m.fft_size, m.hop_size, m.nb_erb, m.min_nb_erb_freqs);
             let n = m.n_freqs;
@@ -108,7 +108,7 @@ pub unsafe extern "C" fn kc_dfn_keep(st: *const KcDfn) -> f32 {
 #[no_mangle]
 pub unsafe extern "C" fn kc_dfn_selftest(input: *const f32, output: *mut f32, n: usize) -> i32 {
     let rp = RuntimeParams::default_with_ch(1);
-    let Ok(mut m) = DfTract::new(DfParams::default(), &rp) else { return -1 };
+    let Ok(mut m) = DfTract::new(kc_params(), &rp) else { return -1 };
     let hop = m.hop_size;
     let inp = std::slice::from_raw_parts(input, n);
     let out = std::slice::from_raw_parts_mut(output, n);
@@ -120,4 +120,10 @@ pub unsafe extern "C" fn kc_dfn_selftest(input: *const f32, output: *mut f32, n:
         i += hop;
     }
     0
+}
+
+/// Kolektyw fine-tuned DeepFilterNet3 LL weights (live singing, 12.12.2026), same layout/opset as the original.
+fn kc_params() -> DfParams {
+    DfParams::from_bytes(include_bytes!("../models/DeepFilterNet3_ll_kolektyw.tar.gz"))
+        .unwrap_or_else(|_| DfParams::default())
 }
