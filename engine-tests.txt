@@ -1,0 +1,42 @@
+dfn create: ok, hop 480, bands 32
+  pink -30               [1s lsnr -15 m 0.00 keep 0.000] [2s lsnr -15 m 0.00 keep 0.000] [3s lsnr -11 m 0.00 keep 0.000] [4s lsnr -14 m 0.00 keep 0.000] [5s lsnr -10 m 0.00 keep 0.000] [6s lsnr -13 m 0.00 keep 0.000]
+  voice -20 + pink -30   [1s lsnr 16 m 0.47 keep 0.272] [2s lsnr -7 m 0.02 keep 0.000] [3s lsnr -11 m 0.01 keep 0.000] [4s lsnr -5 m 0.06 keep 0.008] [5s lsnr -0 m 0.07 keep 0.010] [6s lsnr -7 m 0.53 keep 0.909]
+  white -40              [1s lsnr -13 m 0.00 keep 0.000] [2s lsnr -15 m 0.00 keep 0.000] [3s lsnr -15 m 0.00 keep 0.000] [4s lsnr -15 m 0.00 keep 0.000] [5s lsnr -15 m 0.00 keep 0.000] [6s lsnr -15 m 0.00 keep 0.000]
+  silence                [1s lsnr -15 m 1.00 keep 0.000] [2s lsnr -15 m 1.00 keep 0.000] [3s lsnr -15 m 1.00 keep 0.000] [4s lsnr -15 m 1.00 keep 0.000] [5s lsnr -15 m 1.00 keep 0.000] [6s lsnr -15 m 1.00 keep 0.000]
+selftest rc 0/0: mix in -19.3 out -19.3 dB | noise-only in -29.9 out -74.5 dB
+ERB widths: 2 2 2 2 2 2 2 2 2 2 2 2 2 5 5 7 7 8 10 12 13 15 18 20 24 28 31 37 42 50 56 67
+[ OK ] ERB layout covers 481 bins, min 2 bins/band
+[ OK ] amount 0 -> bit-exact passthrough
+impulse peak at +0 samples
+[ OK ] zero latency (impulse peak not delayed)
+burst peak in 0.335 out 0.196
+[ OK ] no overshoot on tone burst
+FIR length 1024 taps
+mapping rms error @amount 1.00: 0.05 dB, max realised +0.01 dB
+[ OK ] smooth masks: FIR error < 2 dB rms
+[ OK ] smooth masks: no boost above 0 dB
+mapping rms error @amount 0.50: 0.03 dB, max realised +0.02 dB
+[ OK ] smooth masks: FIR error < 2 dB rms
+[ OK ] smooth masks: no boost above 0 dB
+mapping rms error @amount 0.25: 0.01 dB, max realised +0.01 dB
+[ OK ] smooth masks: FIR error < 2 dB rms
+[ OK ] smooth masks: no boost above 0 dB
+single open band 2 @ -40 dB floor: realised at peak -4.9 dB (target -0.2) @ 226 Hz
+[ OK ] single open band passes (> -6 dB)
+single open band 6 @ -40 dB floor: realised at peak -5.1 dB (target -1.6) @ 621 Hz
+[ OK ] single open band passes (> -6 dB)
+single open band 10 @ -40 dB floor: realised at peak -5.2 dB (target -2.2) @ 1031 Hz
+[ OK ] single open band passes (> -6 dB)
+single open band 16 @ -40 dB floor: realised at peak -1.6 dB (target -1.9) @ 2284 Hz
+[ OK ] single open band passes (> -6 dB)
+single open band 22 @ -40 dB floor: realised at peak -0.9 dB (target -1.0) @ 5848 Hz
+[ OK ] single open band passes (> -6 dB)
+amount 30% (limit 17 dB): noise-only reduction 17.1 dB, voice+noise level change -3.76 dB
+amount 60% (limit 32 dB): noise-only reduction 32.0 dB, voice+noise level change -3.96 dB
+amount 100% (limit 40 dB): noise-only reduction 39.9 dB, voice+noise level change -3.98 dB
+[ OK ] real model: pink noise reduced
+CPU: 19.82 % of one core (stereo 48k/128, network inline, model=1)
+[ OK ] CPU < 25 % of one core
+anti-phase noise reduction @60%: 32.0 dB
+[ OK ] anti-phase background reduced
+ALL PASSED (0 failures)
