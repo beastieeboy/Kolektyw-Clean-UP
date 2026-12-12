@@ -10,6 +10,7 @@
 // Filter changes are applied by interpolating FIR coefficients over a few milliseconds.
 
 #include <array>
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <thread>
@@ -41,7 +42,15 @@ public:
     // amount 0..1 -> attenuation limit 0..maxAttenDb. Real-time safe.
     void setAmount (float amount01) noexcept { amountTarget = amount01; }
     static constexpr float maxAttenDb = 40.0f;
-    static float amountToDb (float a) noexcept { return a * maxAttenDb; }
+    // 2.9: knob calibrated to Supertone Clear (same % -> same background reduction on the LIVE set)
+    static float knobToInternal (float a) noexcept
+    {
+        static constexpr float m[11] = { 0.0f, 0.15f, 0.29f, 0.43f, 0.62f, 0.75f, 0.80f, 0.87f, 0.93f, 1.0f, 1.0f };
+        const float x = std::clamp (a, 0.0f, 1.0f) * 10.0f;
+        const int i = std::min (9, (int) x);
+        return m[i] + (m[i + 1] - m[i]) * (x - (float) i);
+    }
+    static float amountToDb (float a) noexcept { return knobToInternal (a) * maxAttenDb; }
 
     // In-place processing, channels linked. Real-time safe.
     void process (float* const* channels, int numChannels, int numSamples, int sideChainChannels = -1) noexcept;
