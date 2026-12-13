@@ -39,9 +39,11 @@ private:
     KcLookAndFeel lnf;
     juce::Slider amount;
     juce::ToggleButton bypass { "BYPASS" };
+    juce::ToggleButton fftBtn { "FFT" };
     ReductionDisplay display;
     juce::AudioProcessorValueTreeState::SliderAttachment amountAtt;
     juce::AudioProcessorValueTreeState::ButtonAttachment bypassAtt;
+    juce::AudioProcessorValueTreeState::ButtonAttachment fftAtt;
     float avgShown = 0.0f, vadShown = 0.0f, cpuShown = 0.0f, glow = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KolektywCleanEditor)

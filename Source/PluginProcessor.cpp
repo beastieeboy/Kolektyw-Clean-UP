@@ -8,6 +8,7 @@ KolektywCleanProcessor::KolektywCleanProcessor()
       apvts (*this, nullptr, "STATE", kc::params::createLayout())
 {
     amountParam  = apvts.getRawParameterValue (kc::params::amount);
+    fftParam     = apvts.getRawParameterValue (kc::params::fft);
     bypassParam  = dynamic_cast<juce::AudioParameterBool*> (apvts.getParameter (kc::params::bypass));
 }
 
@@ -22,6 +23,7 @@ void KolektywCleanProcessor::prepareToPlay (double sampleRate, int)
 {
     fs = sampleRate;
     engine.setAmount (amountParam->load() * 0.01f);
+    engine.setFftMode (fftParam->load() > 0.5f);
     engine.prepare (sampleRate, juce::jmax (1, getTotalNumOutputChannels()), ! isNonRealtime());
     setLatencySamples (0);
 }
@@ -36,6 +38,7 @@ void KolektywCleanProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
 
     const bool bypassed = bypassParam != nullptr && bypassParam->get();
     engine.setAmount (bypassed ? 0.0f : amountParam->load() * 0.01f);
+    engine.setFftMode (fftParam->load() > 0.5f);
     engine.process (buffer.getArrayOfWritePointers(), numOut, buffer.getNumSamples());
 
     lastProcessMs.store (juce::Time::getMillisecondCounter(), std::memory_order_relaxed);

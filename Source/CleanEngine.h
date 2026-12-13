@@ -30,6 +30,9 @@ public:
     static constexpr int queueSlots = 8;
     static constexpr int maxFir     = 2048;
     static constexpr int designN    = 8192;   // max cepstrum FFT size
+    // 2.10 FFT mode: per-bin mask (50 Hz bins) up to fineMaxHz instead of the 32 ERB bands
+    static constexpr int fineBins   = 101;    // bins 0..100 = 0..5000 Hz
+    static constexpr double fineMaxHz = 5000.0, fineBlendHz = 500.0;
 
     CleanEngine();
     ~CleanEngine();
@@ -41,16 +44,10 @@ public:
 
     // amount 0..1 -> attenuation limit 0..maxAttenDb. Real-time safe.
     void setAmount (float amount01) noexcept { amountTarget = amount01; }
+    // FFT switch: false = 32 ERB bands (as before), true = fine per-bin mask below 5 kHz
+    void setFftMode (bool on) noexcept { fftTarget.store (on, std::memory_order_relaxed); }
     static constexpr float maxAttenDb = 40.0f;
-    // 2.9: knob calibrated to Supertone Clear (same % -> same background reduction on the LIVE set)
-    static float knobToInternal (float a) noexcept
-    {
-        static constexpr float m[11] = { 0.0f, 0.15f, 0.29f, 0.43f, 0.62f, 0.75f, 0.80f, 0.87f, 0.93f, 1.0f, 1.0f };
-        const float x = std::clamp (a, 0.0f, 1.0f) * 10.0f;
-        const int i = std::min (9, (int) x);
-        return m[i] + (m[i + 1] - m[i]) * (x - (float) i);
-    }
-    static float amountToDb (float a) noexcept { return knobToInternal (a) * maxAttenDb; }
+    static float amountToDb (float a) noexcept { return std::clamp (a, 0.0f, 1.0f) * maxAttenDb; }
 
     // In-place processing, channels linked. Real-time safe.
     void process (float* const* channels, int numChannels, int numSamples, int sideChainChannels = -1) noexcept;
@@ -85,13 +82,13 @@ public:
 private:
     void bandTargets (const float* gains, float attenDb, float* bandDb) const;
     double curveDbAt (const float* bandDb, double f) const;
-    bool designFir (const float* bandDb, float* h) noexcept;   // returns true if identity
+    bool designFir (const float* bandDb, const float* fineDb, float* h) noexcept;   // returns true if identity; fineDb may be null
     void fft (float* re, float* im, bool inverse) noexcept;
 
     void onFrameComplete() noexcept;
     void consumeResults() noexcept;
-    float computeGains (const float* frame, float* gains, float& keep) noexcept;
-    void applyNewGains (const float* gains, float lsnr, bool fromNetwork, float keep = 1.0f) noexcept;
+    float computeGains (const float* frame, float* gains, float& keep, float* fine) noexcept;
+    void applyNewGains (const float* gains, float lsnr, bool fromNetwork, float keep = 1.0f, const float* fine = nullptr) noexcept;
     void workerLoop();
 
     double fs = 48000.0;
@@ -120,6 +117,9 @@ private:
 
     std::array<float, numBands> smDb {};    // smoothed band gains (dB)
     std::array<float, numBands> lastGains {};
+    std::array<float, fineBins> lastFine {}, fineSm {}, smFineDb {}, designedFineDb {};
+    std::atomic<bool> fftTarget { false };
+    bool fftUsed = false;
     float lastLsnr = 0.0f;
     bool  voiceOn = false, voiceStrong = false;
     float tailCloseK = 0.1f;
@@ -148,7 +148,7 @@ private:
     bool useWorker = false;
     std::array<std::array<float, frameSize>, queueSlots> inQ {};
     std::atomic<unsigned> inWrite { 0 }, inRead { 0 };
-    struct Result { std::array<float, numBands> g {}; float lsnr = 0.0f; float keep = 1.0f; };
+    struct Result { std::array<float, numBands> g {}; std::array<float, fineBins> fine {}; float lsnr = 0.0f; float keep = 1.0f; };
     std::array<Result, queueSlots> outQ {};
     std::atomic<unsigned> outWrite { 0 }, outRead { 0 };
     std::thread worker;

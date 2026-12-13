@@ -9,6 +9,7 @@ pub struct KcDfn {
     ana: df::DFState,          // parallel analysis = the network's noisy spectrum
     noisy: Vec<df::Complex32>,
     scratch: Vec<f32>,
+    fine: Vec<f32>,  // per-bin gain |enh|/|noisy| (50 Hz bins), last frame
     keep: f32,   // fraction of 200..5000 Hz energy the network keeps in the last frame
 }
 
@@ -27,7 +28,7 @@ pub extern "C" fn kc_dfn_create() -> *mut KcDfn {
             let ana = df::DFState::new(m.sr, m.fft_size, m.hop_size, m.nb_erb, m.min_nb_erb_freqs);
             let n = m.n_freqs;
             let hop = m.hop_size;
-            Box::into_raw(Box::new(KcDfn { m, ana, noisy: vec![df::Complex32::default(); n], scratch: vec![0.0; hop], keep: 1.0 }))
+            Box::into_raw(Box::new(KcDfn { m, ana, noisy: vec![df::Complex32::default(); n], scratch: vec![0.0; hop], fine: vec![1.0; n], keep: 1.0 }))
         }
         Err(_) => std::ptr::null_mut(),
     }
@@ -94,7 +95,20 @@ pub unsafe extern "C" fn kc_dfn_process(st: *mut KcDfn, input: *const f32, gains
         out[b] = if ex < 1e-12 { 1.0 } else { (en / ex).sqrt().clamp(0.0, 1.0) };
     }
     s.keep = if kx < 1e-12 { 0.0 } else { ke / kx };
+    for i in 0..s.fine.len().min(enh.len()) {
+        let ex = s.noisy[i].norm_sqr();
+        s.fine[i] = if ex < 1e-14 { 1.0 } else { (enh[i].norm_sqr() / ex).sqrt().clamp(0.0, 1.0) };
+    }
     lsnr
+}
+
+/// 2.10 FFT mode: per-bin gains of the last frame (481 bins, 50 Hz each). Returns bins written.
+#[no_mangle]
+pub unsafe extern "C" fn kc_dfn_fine_gains(st: *const KcDfn, out: *mut f32, max: usize) -> usize {
+    let Some(s) = st.as_ref() else { return 0 };
+    let n = s.fine.len().min(max);
+    std::ptr::copy_nonoverlapping(s.fine.as_ptr(), out, n);
+    n
 }
 
 /// Fraction (0..1) of the 200..5000 Hz energy the network kept in the last processed frame.
@@ -122,8 +136,7 @@ pub unsafe extern "C" fn kc_dfn_selftest(input: *const f32, output: *mut f32, n:
     0
 }
 
-/// Kolektyw fine-tuned DeepFilterNet3 LL weights (live singing, 12.12.2026), same layout/opset as the original.
+/// 2.10: original DeepFilterNet3 LL weights (best measured on raw stage mics, same as 2.7).
 fn kc_params() -> DfParams {
-    DfParams::from_bytes(include_bytes!("../models/DeepFilterNet3_ll_kolektyw.tar.gz"))
-        .unwrap_or_else(|_| DfParams::default())
+    DfParams::default()
 }

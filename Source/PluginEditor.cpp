@@ -108,7 +108,8 @@ void ReductionDisplay::paint (juce::Graphics& g)
 KolektywCleanEditor::KolektywCleanEditor (KolektywCleanProcessor& p)
     : AudioProcessorEditor (&p), proc (p), display (p.engine),
       amountAtt (p.apvts, params::amount, amount),
-      bypassAtt (p.apvts, params::bypass, bypass)
+      bypassAtt (p.apvts, params::bypass, bypass),
+      fftAtt (p.apvts, params::fft, fftBtn)
 {
     setLookAndFeel (&lnf);
     amount.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
@@ -119,6 +120,8 @@ KolektywCleanEditor::KolektywCleanEditor (KolektywCleanProcessor& p)
     amount.setColour (juce::Slider::textBoxTextColourId, theme::text);
     addAndMakeVisible (amount);
     addAndMakeVisible (bypass);
+    fftBtn.setTooltip ("FFT: fine 50 Hz mask below 5 kHz (cuts music between voice harmonics). Off = 32 bands as before.");
+    addAndMakeVisible (fftBtn);
     addAndMakeVisible (display);
     setSize (560, 330);
     startTimerHz (30);
@@ -188,7 +191,8 @@ void KolektywCleanEditor::paint (juce::Graphics& g)
 void KolektywCleanEditor::resized()
 {
     amount.setBounds (18, 80, 190, 190);
-    bypass.setBounds (63, 284, 100, 28);
+    bypass.setBounds (18, 284, 90, 28);
+    fftBtn.setBounds (118, 284, 90, 28);
     display.setBounds (226, 62, getWidth() - 244, 200);
 }
 

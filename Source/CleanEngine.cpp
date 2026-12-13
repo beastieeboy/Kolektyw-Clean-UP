@@ -144,6 +144,8 @@ void CleanEngine::reset()
     fadePos = 1.0f;
     smDb.fill (0.0f);
     lastGains.fill (1.0f);
+    lastFine.fill (1.0f); fineSm.fill (1.0f); smFineDb.fill (0.0f); designedFineDb.fill (0.0f);
+    fftUsed = false;
     voiceOn = false; voiceStrong = false; holdLeft = 0;
     designedDb.fill (0.0f);
     std::fill (clampEnv.begin(), clampEnv.end(), 0.0f); std::fill (clampGain.begin(), clampGain.end(), 1.0f);
@@ -209,10 +211,11 @@ void CleanEngine::fft (float* re, float* im, bool inverse) noexcept
     }
 }
 
-bool CleanEngine::designFir (const float* bandDb, float* h) noexcept
+bool CleanEngine::designFir (const float* bandDb, const float* fineDb, float* h) noexcept
 {
     bool identity = true;
     for (int b = 0; b < numBands; ++b) if (bandDb[b] != 0.0f) { identity = false; break; }
+    if (fineDb != nullptr) for (int k = 0; k < fineBins; ++k) if (fineDb[k] != 0.0f) { identity = false; break; }
     if (identity)
     {
         std::fill (h, h + firLen, 0.0f); h[0] = 1.0f;
@@ -235,6 +238,16 @@ bool CleanEngine::designFir (const float* bandDb, float* h) noexcept
             const double t = (f - bandCentre[(size_t) i]) / (bandCentre[(size_t) i + 1] - bandCentre[(size_t) i]);
             v = bandDb[i] + t * (bandDb[i + 1] - bandDb[i]);
         }
+        if (fineDb != nullptr && f < fineMaxHz)
+        {
+            // FFT mode: 50 Hz bins, linear between bin centres, blended into the band curve near 5 kHz
+            const double x = f / 50.0;
+            const int j = std::min (fineBins - 2, (int) x);
+            const double tf = std::min (1.0, x - j);
+            const double vf = fineDb[j] + tf * (fineDb[j + 1] - fineDb[j]);
+            const double w = std::clamp ((fineMaxHz - f) / fineBlendHz, 0.0, 1.0);
+            v = w * vf + (1.0 - w) * v;
+        }
         re[k] = (float) (v * ln10over20);
         im[k] = 0.0f;
         if (k > 0 && k < N / 2) { re[N - k] = re[k]; im[N - k] = 0.0f; }
@@ -256,17 +269,20 @@ bool CleanEngine::designFir (const float* bandDb, float* h) noexcept
 }
 
 // ---------------------------------------------------------------- side chain
-float CleanEngine::computeGains (const float* frame, float* gains, float& keep) noexcept
+float CleanEngine::computeGains (const float* frame, float* gains, float& keep, float* fine) noexcept
 {
-    if (dfn == nullptr) { for (int b = 0; b < numBands; ++b) gains[b] = 1.0f; keep = 1.0f; return 40.0f; }
+    if (dfn == nullptr) { for (int b = 0; b < numBands; ++b) gains[b] = 1.0f; for (int k = 0; k < fineBins; ++k) fine[k] = 1.0f; keep = 1.0f; return 40.0f; }
     const float l = kc_dfn_process (dfn, frame, gains);
     keep = kc_dfn_keep (dfn);
+    if (kc_dfn_fine_gains (dfn, fine, (size_t) fineBins) < (size_t) fineBins)
+        for (int k = 0; k < fineBins; ++k) fine[k] = 1.0f;
     return l;
 }
 
-void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, float keep) noexcept
+void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, float keep, const float* fine) noexcept
 {
     const float a = std::clamp (amountTarget, 0.0f, 1.0f);
+    const bool fftOn = fftTarget.load (std::memory_order_relaxed);
 
     // voice gate (hysteresis + hold) on the network's local SNR
     if (fromNetwork)
@@ -314,6 +330,44 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
         avg += s;
         if (fromNetwork) lastGains[(size_t) b] = g[b];
     }
+    // ---- FFT mode: the same gate / mask shaping / limit / timing, but per 50 Hz bin below 5 kHz
+    if (fromNetwork && fine != nullptr)
+    {
+        for (int k = 0; k < fineBins; ++k)
+        {
+            lastFine[(size_t) k] = fine[k];
+            fineSm[(size_t) k] += 0.63f * (std::clamp (fine[k], 0.0f, 1.0f) - fineSm[(size_t) k]);   // ~10 ms
+        }
+    }
+    if (fftOn)
+    {
+        const float attenDb = amountToDb (a);
+        const float lim = std::pow (10.0f, -attenDb / 20.0f);
+        for (int k = 0; k < fineBins; ++k)
+        {
+            float tgtK = 0.0f;
+            bool tail = false;
+            if (attenDb > 0.0f)
+            {
+                float ge = 0.0f;
+                if (! (voiceGate && ! voiceOn))
+                {
+                    const float l = fineSm[(size_t) std::max (0, k - 1)], c = fineSm[(size_t) k], r = fineSm[(size_t) std::min (fineBins - 1, k + 1)];
+                    const float m = std::clamp (0.5f * c + 0.25f * (l + r), 0.0f, 1.0f);
+                    ge = voiceStrong ? std::pow (std::min (1.0f, m / maskUnity), maskExponent)
+                                     : (m >= tailMask ? std::pow (m, maskExponent) : m * m);
+                    tail = ! voiceStrong && voiceOn && m >= tailMask;
+                }
+                tgtK = ge >= 1.0f ? 0.0f : 20.0f * std::log10 (std::max (lim + (1.0f - lim) * ge, 1e-6f));
+            }
+            float& sk = smFineDb[(size_t) k];
+            if (! fftUsed) sk = curveDbAt (smDb.data(), k * 50.0);   // switch-on: start from the band curve
+            const float d = tgtK - sk;
+            sk += (d > 0.0f ? openK : (voiceStrong ? closeVoiceK : (tail ? tailCloseK : closeK))) * d;
+            if (std::abs (tgtK - sk) < 0.05f) sk = tgtK;
+        }
+    }
+
     amountUsed = a;
     if (fromNetwork) lastLsnr = lsnr;
     meterAvgDb.store (avg / numBands, std::memory_order_relaxed);
@@ -324,12 +378,21 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
     for (int b = 0; b < numBands; ++b) maxD = std::max (maxD, std::abs (smDb[(size_t) b] - designedDb[(size_t) b]));
     bool allZero = true;
     for (int b = 0; b < numBands; ++b) if (smDb[(size_t) b] != 0.0f) { allZero = false; break; }
-    if (maxD < 0.1f && ! (allZero && ! identityTo)) return;   // nothing audible changed: keep the filter
+    if (fftOn)
+        for (int k = 0; k < fineBins; ++k)
+        {
+            maxD = std::max (maxD, std::abs (smFineDb[(size_t) k] - designedFineDb[(size_t) k]));
+            if (smFineDb[(size_t) k] != 0.0f) allZero = false;
+        }
+    const bool modeChanged = fftOn != fftUsed;
+    fftUsed = fftOn;
+    if (maxD < 0.1f && ! modeChanged && ! (allZero && ! identityTo)) return;   // nothing audible changed: keep the filter
     designedDb = smDb;
+    designedFineDb = smFineDb;
 
     std::vector<float>& nxt = hFrom;     // reuse: hFrom <- hNow, then hTo <- design
     nxt = hNow;
-    const bool id = designFir (smDb.data(), hTo.data());
+    const bool id = designFir (smDb.data(), fftOn ? smFineDb.data() : nullptr, hTo.data());
     if (id && identityNow) { identityTo = true; fadePos = 1.0f; return; }
     identityTo = id;
     identityNow = false;
@@ -341,9 +404,10 @@ void CleanEngine::onFrameComplete() noexcept
     if (! useWorker)
     {
         std::array<float, numBands> g {};
+        std::array<float, fineBins> fn {};
         float kp = 1.0f;
-        const float l = computeGains (scBuf.data(), g.data(), kp);
-        applyNewGains (g.data(), l, true, kp);
+        const float l = computeGains (scBuf.data(), g.data(), kp, fn.data());
+        applyNewGains (g.data(), l, true, kp, fn.data());
         return;
     }
     const unsigned w = inWrite.load (std::memory_order_relaxed);
@@ -361,7 +425,7 @@ void CleanEngine::consumeResults() noexcept
     if (r == w) return;
     const auto res = outQ[(w - 1) % queueSlots];   // only the newest result matters
     outRead.store (w, std::memory_order_release);
-    applyNewGains (res.g.data(), res.lsnr, true, res.keep);
+    applyNewGains (res.g.data(), res.lsnr, true, res.keep, res.fine.data());
 }
 
 void CleanEngine::workerLoop()
@@ -382,7 +446,7 @@ void CleanEngine::workerLoop()
         inRead.store (r + 1, std::memory_order_release);
 
         Result res;
-        res.lsnr = computeGains (frame.data(), res.g.data(), res.keep);
+        res.lsnr = computeGains (frame.data(), res.g.data(), res.keep, res.fine.data());
 
         const unsigned ow = outWrite.load (std::memory_order_relaxed);
         outQ[ow % queueSlots] = res;
@@ -409,7 +473,8 @@ void CleanEngine::process (float* const* ch, int numCh, int numSamples, int scCh
             consumeResults();
 
             // amount changed (e.g. host bypass glide): re-design from the last mask right away
-            if (std::abs (amountTarget - amountUsed) > 0.02f || (amountTarget <= 0.0f && amountUsed > 0.0f))
+            if (std::abs (amountTarget - amountUsed) > 0.02f || (amountTarget <= 0.0f && amountUsed > 0.0f)
+                || fftTarget.load (std::memory_order_relaxed) != fftUsed)
                 applyNewGains (lastGains.data(), lastLsnr, false);
 
             if (fadePos < 1.0f)
@@ -492,7 +557,7 @@ void CleanEngine::debugTargetAndRealised (const float* g, float amount,
     std::array<float, numBands> bandDb {};
     bandTargets (g, amountToDb (amount), bandDb.data());
     std::vector<float> h ((size_t) firLen);
-    designFir (bandDb.data(), h.data());
+    designFir (bandDb.data(), nullptr, h.data());
     const int P = 192;
     freqs.resize (P); targetDb.resize (P); realisedDb.resize (P);
     for (int p = 0; p < P; ++p)
