@@ -92,6 +92,7 @@ void CleanEngine::prepare (double sampleRate, int maxChannels, bool realtimeWork
     clampEnv.assign ((size_t) maxCh, 0.0f); clampGain.assign ((size_t) maxCh, 1.0f);
     lookBuf.assign ((size_t) maxCh, std::vector<float> ((size_t) std::lround (maxLookMs * fs * 0.001) + 2, 0.0f));
     lookUsed = -1; lookLen = 0; lookPos = 0;
+    agcPow = 0.00398;
     envRel  = (float) std::exp (-1.0 / (0.020 * fs));
     gainRel = (float) (1.0 - std::exp (-1.0 / (0.005 * fs)));
     dN = std::clamp (firLen * 4, 4096, designN);
@@ -316,7 +317,7 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
     {
         styleUsed = style;
         auto k = [] (float ms) { return (float) (1.0 - std::exp (-10.0 / ms)); };
-        if (style == 1) { stOpenK = k (10.0f); stCloseK = k (60.0f); stExp = 0.8f; octaveFraction = 3.0f; }
+        if (style == 1) { stOpenK = k (10.0f); stCloseK = k (60.0f); stExp = 0.75f; octaveFraction = 3.0f; }
         else if (style == 2) { stOpenK = k (40.0f); stCloseK = k (10.0f); stExp = 0.7f; octaveFraction = 0.0f; }
         else octaveFraction = 0.0f;
     }
@@ -518,6 +519,20 @@ void CleanEngine::updateOctaveRanges() noexcept
 
 void CleanEngine::onFrameComplete() noexcept
 {
+    // 2.15: analysis-only level normalisation (audio path untouched, latency stays 0).
+    // The network's decisions wobble more on quiet input; a slow AGC (~2 s) brings the
+    // side chain up to about -24 dBFS RMS. Frozen on near-silence so the noise floor is not lifted.
+    if (analysisAgc)
+    {
+        double e = 0.0;
+        for (float v : scBuf) e += (double) v * v;
+        e /= (double) frameSize;
+        if (e > 3.2e-8)                                    // above ~ -75 dBFS
+            agcPow += 0.005 * (e - agcPow);
+        const double target = 0.00398;                     // -24 dBFS RMS (centre of the training range)
+        const float gn = (float) std::clamp (std::sqrt (target / std::max (agcPow, 1e-12)), 1.0, 31.6);   // 0..+30 dB, never attenuate
+        for (float& v : scBuf) v *= gn;
+    }
     if (! useWorker)
     {
         std::array<float, numBands> g {};

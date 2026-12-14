@@ -147,6 +147,8 @@ private:
 public:
     // 2.13: fractional-octave smoothing of the per-bin mask (0 = off, 3 = 1/3 octave)
     float octaveFraction = 0.0f;
+    bool analysisAgc = true;               // 2.15: level-normalise the side chain before the network
+    double agcPow = 0.00398;
 private:
     std::array<int, fineBins> octLo {}, octHi {};
     std::array<double, fineBins + 1> octPre {};

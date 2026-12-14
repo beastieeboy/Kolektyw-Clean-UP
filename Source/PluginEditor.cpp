@@ -191,7 +191,7 @@ void KolektywCleanEditor::paint (juce::Graphics& g)
     g.drawText ("v" JucePlugin_VersionString, top.removeFromLeft (60), juce::Justification::centredLeft);
     g.setFont (juce::FontOptions (12.0f));
     g.setColour (theme::accent);
-    g.drawText ("LATENCY 0 smp", top, juce::Justification::centredRight);
+    g.drawText ("LATENCY " + juce::String (proc.getLatencySamples()) + " smp", top, juce::Justification::centredRight);
 
     // left column labels
     g.setColour (theme::textDim);
