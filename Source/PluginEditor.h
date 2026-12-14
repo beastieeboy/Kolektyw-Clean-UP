@@ -41,7 +41,7 @@ private:
     juce::ToggleButton bypass { "BYPASS" };
     juce::ToggleButton fftBtn { "FFT" };
     juce::ToggleButton brutalBtn { "BRUTAL" };
-    juce::ComboBox lookBox;
+    juce::ComboBox lookBox, styleBox;
     juce::Label lookLbl;
     juce::Slider releaseSl;
     ReductionDisplay display;
@@ -50,7 +50,7 @@ private:
     juce::AudioProcessorValueTreeState::ButtonAttachment fftAtt;
     juce::AudioProcessorValueTreeState::SliderAttachment releaseAtt;
     juce::AudioProcessorValueTreeState::ButtonAttachment brutalAtt;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> lookAtt;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> lookAtt, styleAtt;
     float avgShown = 0.0f, vadShown = 0.0f, cpuShown = 0.0f, glow = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KolektywCleanEditor)

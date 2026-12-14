@@ -140,6 +140,10 @@ KolektywCleanEditor::KolektywCleanEditor (KolektywCleanProcessor& p)
     lookLbl.setText ("LOOKAHEAD", juce::dontSendNotification);
     lookLbl.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (lookLbl);
+    styleBox.addItemList ({ "Klasyczny", "Gladki", "Spokojny" }, 1);
+    styleBox.setTooltip ("STYLE: Gladki = smooth mask (blind-test winner 14.12), Spokojny = calmest background, Klasyczny = 2.12 gate path");
+    addAndMakeVisible (styleBox);
+    styleAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.apvts, params::style, styleBox);
     addAndMakeVisible (fftBtn);
     addAndMakeVisible (display);
     setSize (560, 370);
@@ -219,6 +223,7 @@ void KolektywCleanEditor::resized()
     brutalBtn.setBounds (148, 284, 60, 28);
     lookLbl.setBounds (226, 284, 90, 28);
     lookBox.setBounds (320, 284, 80, 28);
+    styleBox.setBounds (410, 284, 130, 28);
     releaseSl.setBounds (96, 328, getWidth() - 114, 22);
     display.setBounds (226, 62, getWidth() - 244, 200);
 }

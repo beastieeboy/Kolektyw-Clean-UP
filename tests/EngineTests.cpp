@@ -227,6 +227,34 @@ int main (int argc, char** argv)
         check (fin && outPk <= 1.12f * inPk, rel == 0.0f ? "release fast: finite, no overshoot" : "release soft: finite, no overshoot");
     }
 
+    // 4d) 2.13 styles (Gladki, Spokojny): finite, no overshoot, zero latency, amount 0 bit-exact, switching safe
+    for (int st : { 1, 2 })
+    {
+        kc::CleanEngine e; e.setAmount (1.0f); e.setStyle (st); e.prepare (fs, 1, false);
+        Buf x = makePink (fs, 6.0, 9); scaleTo (x, -40);
+        for (size_t i = 2 * fs; i < 4 * (size_t) fs; ++i) x[i] += (float) (0.3 * std::sin (2 * PI * 440.0 * i / fs));
+        const size_t pos = 5 * fs + 77; x[pos] += 0.9f;
+        float inPk = 0; for (auto v : x) inPk = std::max (inPk, std::fabs (v));
+        Buf y = x;
+        for (size_t p = 0; p < y.size(); p += 128) { float* c[1] = { y.data() + p }; e.process (c, 1, (int) std::min<size_t> (128, y.size() - p)); }
+        float outPk = 0; bool fin = true; for (auto v : y) { outPk = std::max (outPk, std::fabs (v)); fin &= std::isfinite (v); }
+        size_t pk = pos - 200; for (size_t i = pos - 200; i < pos + 200; ++i) if (std::fabs (y[i]) > std::fabs (y[pk])) pk = i;
+        std::printf ("style %d: peak in %.3f out %.3f, impulse at %+d\n", st, inPk, outPk, (int) pk - (int) pos);
+        check (fin && outPk <= 1.12f * inPk, "style: finite, no overshoot");
+        check (pk == pos, "style: zero latency");
+        kc::CleanEngine z; z.setAmount (0.0f); z.setStyle (st); z.prepare (fs, 1, false);
+        Buf w = x; for (size_t p = 0; p < w.size(); p += 256) { float* c[1] = { w.data() + p }; z.process (c, 1, (int) std::min<size_t> (256, w.size() - p)); }
+        double md = 0; for (size_t i = 0; i < x.size(); ++i) md = std::max (md, (double) std::fabs (x[i] - w[i]));
+        check (md == 0.0, "style: amount 0 -> bit-exact passthrough");
+    }
+    {
+        kc::CleanEngine tg; tg.setAmount (0.8f); tg.prepare (fs, 2, false);
+        Buf l = makePink (fs, 6.0, 12); scaleTo (l, -30); Buf r = makePink (fs, 6.0, 13); scaleTo (r, -30); bool fin = true;
+        for (size_t p = 0, n = 0; p < l.size(); p += 128, ++n) { if (n % 150 == 0) tg.setStyle ((int) (n / 150) % 3); float* c[2] = { l.data() + p, r.data() + p }; tg.process (c, 2, (int) std::min<size_t> (128, l.size() - p)); }
+        for (auto q : l) fin &= std::isfinite (q);
+        check (fin, "style switching during playback: finite output");
+    }
+
     // 5) Mapping accuracy: smooth random masks and single open bands (vocal harmonics)
     {
         kc::CleanEngine e; e.prepare (fs, 1, false);

@@ -52,6 +52,10 @@ public:
     static constexpr float maxAttenDb = 24.0f, brutalAttenDb = 40.0f;
     float amountToDb (float a) const noexcept { return std::clamp (a, 0.0f, 1.0f) * (brutalUsed ? brutalAttenDb : maxAttenDb); }
     void setBrutal (bool on) noexcept { brutalTarget.store (on, std::memory_order_relaxed); }
+    // 2.13 styles (blind-listening winners 14.12): 0 = classic (2.12 gate path),
+    // 1 = SMOOTH ("gladki B": open 10 / close 120 ms, 1/3 oct, g^0.8),
+    // 2 = CALM ("lagodny": open 40 / close 10 ms, no f smoothing, g^0.7). No gate, no hold.
+    void setStyle (int s) noexcept { styleTarget.store (std::clamp (s, 0, 2), std::memory_order_relaxed); }
     // 2.12: optional lookahead 0..3 ms. The audio path is delayed, the analysis is not, so the
     // gain decision comes that much earlier relative to the sound. Report via latencySamples().
     void setLookaheadMs (int ms) noexcept { lookTarget.store (std::clamp (ms, 0, maxLookMs), std::memory_order_relaxed); }
@@ -131,11 +135,23 @@ private:
     std::atomic<float> releaseTarget { 0.2f };
     std::atomic<bool> brutalTarget { false };
     std::atomic<int> lookTarget { 0 };
+    std::atomic<int> styleTarget { 0 };
+    int styleUsed = -1;
+    float stOpenK = 0.63f, stCloseK = 0.08f, stExp = 0.8f;
+    void applyStyle (float a, const float* g, const float* fine) noexcept;
     int lookUsed = 0, lookLen = 0, lookPos = 0;
     std::vector<std::vector<float>> lookBuf;   // per channel ring, max 3 ms
     bool brutalUsed = false;
     float releaseUsed = -1.0f;
     float openVoiceK = 1.0f, fineSide = 0.0f;
+public:
+    // 2.13: fractional-octave smoothing of the per-bin mask (0 = off, 3 = 1/3 octave)
+    float octaveFraction = 0.0f;
+private:
+    std::array<int, fineBins> octLo {}, octHi {};
+    std::array<double, fineBins + 1> octPre {};
+    float octUsed = -1.0f;
+    void updateOctaveRanges() noexcept;
     void updateTiming (float r) noexcept;
     bool fftUsed = false;
     float lastLsnr = 0.0f;

@@ -47,6 +47,7 @@ private:
     std::atomic<float>* releaseParam = nullptr;
     std::atomic<float>* brutalParam = nullptr;
     std::atomic<float>* lookParam = nullptr;
+    std::atomic<float>* styleParam = nullptr;
     double fs = 48000.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KolektywCleanProcessor)

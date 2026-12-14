@@ -12,6 +12,7 @@ KolektywCleanProcessor::KolektywCleanProcessor()
     releaseParam = apvts.getRawParameterValue (kc::params::release);
     brutalParam  = apvts.getRawParameterValue (kc::params::brutal);
     lookParam    = apvts.getRawParameterValue (kc::params::look);
+    styleParam   = apvts.getRawParameterValue (kc::params::style);
     bypassParam  = dynamic_cast<juce::AudioParameterBool*> (apvts.getParameter (kc::params::bypass));
 }
 
@@ -30,6 +31,7 @@ void KolektywCleanProcessor::prepareToPlay (double sampleRate, int)
     engine.setRelease (releaseParam->load() * 0.01f);
     engine.setBrutal (brutalParam->load() > 0.5f);
     engine.setLookaheadMs ((int) std::lround (lookParam->load()));
+    engine.setStyle ((int) std::lround (styleParam->load()));
     engine.prepare (sampleRate, juce::jmax (1, getTotalNumOutputChannels()), ! isNonRealtime());
     setLatencySamples (engine.latencySamples());
 }
@@ -48,6 +50,7 @@ void KolektywCleanProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     engine.setRelease (releaseParam->load() * 0.01f);
     engine.setBrutal (brutalParam->load() > 0.5f);
     engine.setLookaheadMs ((int) std::lround (lookParam->load()));
+    engine.setStyle ((int) std::lround (styleParam->load()));
     if (engine.latencySamples() != getLatencySamples()) setLatencySamples (engine.latencySamples());
     engine.process (buffer.getArrayOfWritePointers(), numOut, buffer.getNumSamples());
 

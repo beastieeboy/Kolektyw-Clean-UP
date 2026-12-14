@@ -310,119 +310,210 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
     // BRUTAL: doubtful (partly voiced) bins are cut harder: mask exponent 1.5 instead of 0.75
     maskExponent = brutalUsed ? 1.5f : 0.75f;
 
-    // voice gate (hysteresis + hold) on the network's local SNR
-    if (fromNetwork)
+    const int style = styleTarget.load (std::memory_order_relaxed);
+    const bool styleChanged = style != styleUsed;
+    if (styleChanged)
     {
-        // singing over music: the network's local SNR stays low, so also open when the network
-        // keeps a meaningful part of the vocal-band energy
-        // 2.5: only fresh evidence refreshes the hold. The weak "keep" hysteresis let music in
-        // short gaps keep the gate open indefinitely -> background level jumped gap to gap.
-        voiceStrong = false;
-        if (sideDominant) { voiceOn = false; holdLeft = 0; }
-        else if (lsnr > vadOnDb || keep > keepOn) { voiceOn = true; voiceStrong = true; holdLeft = holdFrames; }
-        else if (lsnr > vadOffDb && voiceOn) holdLeft = holdFrames;
-        else if (holdLeft > 0) --holdLeft;
-        else voiceOn = false;
+        styleUsed = style;
+        auto k = [] (float ms) { return (float) (1.0 - std::exp (-10.0 / ms)); };
+        if (style == 1) { stOpenK = k (10.0f); stCloseK = k (120.0f); stExp = 0.8f; octaveFraction = 3.0f; }
+        else if (style == 2) { stOpenK = k (40.0f); stCloseK = k (10.0f); stExp = 0.7f; octaveFraction = 0.0f; }
+        else octaveFraction = 0.0f;
     }
-    std::array<float, numBands> gEff {};
-    if (voiceGate && ! voiceOn) { gEff.fill (0.0f); tailBand.fill (false); }
+    if (fromNetwork && fine != nullptr)
+        for (int b = 0; b < numBands; ++b) lastGains[(size_t) b] = g[b];
+    if (style != 0)
+    {
+        if (fromNetwork && fine != nullptr)
+            for (int k = 0; k < fineBins; ++k) lastFine[(size_t) k] = std::clamp (fine[k], 0.0f, 1.0f);
+        applyStyle (a, g, lastFine.data());
+    }
     else
     {
+        // voice gate (hysteresis + hold) on the network's local SNR
+        if (fromNetwork)
+        {
+            // singing over music: the network's local SNR stays low, so also open when the network
+            // keeps a meaningful part of the vocal-band energy
+            // 2.5: only fresh evidence refreshes the hold. The weak "keep" hysteresis let music in
+            // short gaps keep the gate open indefinitely -> background level jumped gap to gap.
+            voiceStrong = false;
+            if (sideDominant) { voiceOn = false; holdLeft = 0; }
+            else if (lsnr > vadOnDb || keep > keepOn) { voiceOn = true; voiceStrong = true; holdLeft = holdFrames; }
+            else if (lsnr > vadOffDb && voiceOn) holdLeft = holdFrames;
+            else if (holdLeft > 0) --holdLeft;
+            else voiceOn = false;
+        }
+        std::array<float, numBands> gEff {};
+        if (voiceGate && ! voiceOn) { gEff.fill (0.0f); tailBand.fill (false); }
+        else
+        {
+            for (int b = 0; b < numBands; ++b)
+            {
+                const float l = g[std::max (0, b - 1)], c = g[b], r = g[std::min (numBands - 1, b + 1)];
+                const float m = std::clamp ((1.0f - 2.0f * freqSmooth) * c + freqSmooth * (l + r), 0.0f, 1.0f);
+                // unity (0 dB) only on frames with fresh voice evidence; during the hold tail the
+                // plain mask is used, so gaps do not pass the background at full level
+                // hold tail: bands still carrying the word's decay (m >= tailMask) keep the plain mask and
+                // close at the slower tail rate; low-mask bands (background) get m^2 and close fast
+                gEff[(size_t) b] = voiceStrong ? std::pow (std::min (1.0f, m / maskUnity), maskExponent)
+                                               : (m >= tailMask ? std::pow (m, maskExponent) : m * m);
+                tailBand[(size_t) b] = ! voiceStrong && voiceOn && m >= tailMask;
+            }
+        }
+
+        std::array<float, numBands> tgt {};
+        bandTargets (gEff.data(), amountToDb (a), tgt.data());
+
+        float avg = 0.0f;
         for (int b = 0; b < numBands; ++b)
         {
-            const float l = g[std::max (0, b - 1)], c = g[b], r = g[std::min (numBands - 1, b + 1)];
-            const float m = std::clamp ((1.0f - 2.0f * freqSmooth) * c + freqSmooth * (l + r), 0.0f, 1.0f);
-            // unity (0 dB) only on frames with fresh voice evidence; during the hold tail the
-            // plain mask is used, so gaps do not pass the background at full level
-            // hold tail: bands still carrying the word's decay (m >= tailMask) keep the plain mask and
-            // close at the slower tail rate; low-mask bands (background) get m^2 and close fast
-            gEff[(size_t) b] = voiceStrong ? std::pow (std::min (1.0f, m / maskUnity), maskExponent)
-                                           : (m >= tailMask ? std::pow (m, maskExponent) : m * m);
-            tailBand[(size_t) b] = ! voiceStrong && voiceOn && m >= tailMask;
+            float& s = smDb[(size_t) b];
+            const float d = tgt[(size_t) b] - s;
+            s += (d > 0.0f ? (voiceStrong ? openVoiceK : openK) : (voiceStrong ? closeVoiceK : (tailBand[(size_t) b] ? tailCloseK : closeK))) * d;
+            if (std::abs (tgt[(size_t) b] - s) < 0.05f) s = tgt[(size_t) b];
+            meterBandDb[(size_t) b].store (s, std::memory_order_relaxed);
+            avg += s;
+            if (fromNetwork) lastGains[(size_t) b] = g[b];
         }
-    }
-
-    std::array<float, numBands> tgt {};
-    bandTargets (gEff.data(), amountToDb (a), tgt.data());
-
-    float avg = 0.0f;
-    for (int b = 0; b < numBands; ++b)
-    {
-        float& s = smDb[(size_t) b];
-        const float d = tgt[(size_t) b] - s;
-        s += (d > 0.0f ? (voiceStrong ? openVoiceK : openK) : (voiceStrong ? closeVoiceK : (tailBand[(size_t) b] ? tailCloseK : closeK))) * d;
-        if (std::abs (tgt[(size_t) b] - s) < 0.05f) s = tgt[(size_t) b];
-        meterBandDb[(size_t) b].store (s, std::memory_order_relaxed);
-        avg += s;
-        if (fromNetwork) lastGains[(size_t) b] = g[b];
-    }
-    // ---- FFT mode: the same gate / mask shaping / limit / timing, but per 50 Hz bin below 5 kHz
-    if (fromNetwork && fine != nullptr)
-    {
-        for (int k = 0; k < fineBins; ++k)
+        // ---- FFT mode: the same gate / mask shaping / limit / timing, but per 50 Hz bin below 5 kHz
+        if (fromNetwork && fine != nullptr)
         {
-            lastFine[(size_t) k] = fine[k];
-            fineSm[(size_t) k] += 0.63f * (std::clamp (fine[k], 0.0f, 1.0f) - fineSm[(size_t) k]);   // ~10 ms
-        }
-    }
-    if (fftOn)
-    {
-        const float attenDb = amountToDb (a);
-        const float lim = std::pow (10.0f, -attenDb / 20.0f);
-        for (int k = 0; k < fineBins; ++k)
-        {
-            float tgtK = 0.0f;
-            bool tail = false;
-            if (attenDb > 0.0f)
+            for (int k = 0; k < fineBins; ++k)
             {
-                float ge = 0.0f;
-                if (! (voiceGate && ! voiceOn))
-                {
-                    const float l = fineSm[(size_t) std::max (0, k - 1)], c = fineSm[(size_t) k], r = fineSm[(size_t) std::min (fineBins - 1, k + 1)];
-                    const float m = std::clamp ((1.0f - 2.0f * fineSide) * c + fineSide * (l + r), 0.0f, 1.0f);
-                    ge = voiceStrong ? std::pow (std::min (1.0f, m / maskUnity), maskExponent)
-                                     : (m >= tailMask ? std::pow (m, maskExponent) : m * m);
-                    tail = ! voiceStrong && voiceOn && m >= tailMask;
-                }
-                tgtK = ge >= 1.0f ? 0.0f : 20.0f * std::log10 (std::max (lim + (1.0f - lim) * ge, 1e-6f));
+                lastFine[(size_t) k] = fine[k];
+                fineSm[(size_t) k] += 0.63f * (std::clamp (fine[k], 0.0f, 1.0f) - fineSm[(size_t) k]);   // ~10 ms
             }
-            float& sk = smFineDb[(size_t) k];
-            if (! fftUsed) sk = curveDbAt (smDb.data(), k * 50.0);   // switch-on: start from the band curve
-            const float d = tgtK - sk;
-            sk += (d > 0.0f ? (voiceStrong ? openVoiceK : openK) : (voiceStrong ? closeVoiceK : (tail ? tailCloseK : closeK))) * d;
-            if (std::abs (tgtK - sk) < 0.05f) sk = tgtK;
         }
+        if (fftOn && octaveFraction > 0.0f && fromNetwork)
+        {
+            // fractional-octave box smoothing of the mask (DeFeedback-like smooth spectral gain)
+            if (octaveFraction != octUsed) updateOctaveRanges();
+            octPre[0] = 0.0;
+            for (int k = 0; k < fineBins; ++k) octPre[(size_t) k + 1] = octPre[(size_t) k] + fineSm[(size_t) k];
+            std::array<float, fineBins> tmp {};
+            for (int k = 0; k < fineBins; ++k)
+            {
+                const int lo = octLo[(size_t) k], hi = octHi[(size_t) k];
+                tmp[(size_t) k] = (float) ((octPre[(size_t) hi + 1] - octPre[(size_t) lo]) / (hi - lo + 1));
+            }
+            fineSm = tmp;
+        }
+        if (fftOn)
+        {
+            const float attenDb = amountToDb (a);
+            const float lim = std::pow (10.0f, -attenDb / 20.0f);
+            for (int k = 0; k < fineBins; ++k)
+            {
+                float tgtK = 0.0f;
+                bool tail = false;
+                if (attenDb > 0.0f)
+                {
+                    float ge = 0.0f;
+                    if (! (voiceGate && ! voiceOn))
+                    {
+                        const float l = fineSm[(size_t) std::max (0, k - 1)], c = fineSm[(size_t) k], r = fineSm[(size_t) std::min (fineBins - 1, k + 1)];
+                        const float m = std::clamp ((1.0f - 2.0f * fineSide) * c + fineSide * (l + r), 0.0f, 1.0f);
+                        ge = voiceStrong ? std::pow (std::min (1.0f, m / maskUnity), maskExponent)
+                                         : (m >= tailMask ? std::pow (m, maskExponent) : m * m);
+                        tail = ! voiceStrong && voiceOn && m >= tailMask;
+                    }
+                    tgtK = ge >= 1.0f ? 0.0f : 20.0f * std::log10 (std::max (lim + (1.0f - lim) * ge, 1e-6f));
+                }
+                float& sk = smFineDb[(size_t) k];
+                if (! fftUsed) sk = curveDbAt (smDb.data(), k * 50.0);   // switch-on: start from the band curve
+                const float d = tgtK - sk;
+                sk += (d > 0.0f ? (voiceStrong ? openVoiceK : openK) : (voiceStrong ? closeVoiceK : (tail ? tailCloseK : closeK))) * d;
+                if (std::abs (tgtK - sk) < 0.05f) sk = tgtK;
+            }
+        }
+        meterAvgDb.store (avg / numBands, std::memory_order_relaxed);
+        meterVad.store (voiceOn ? 1.0f : 0.0f, std::memory_order_relaxed);
     }
-
     amountUsed = a;
     if (fromNetwork) lastLsnr = lsnr;
-    meterAvgDb.store (avg / numBands, std::memory_order_relaxed);
-    meterVad.store (voiceOn ? 1.0f : 0.0f, std::memory_order_relaxed);
 
     // new filter: start a coefficient fade from wherever we are now
     float maxD = 0.0f;
     for (int b = 0; b < numBands; ++b) maxD = std::max (maxD, std::abs (smDb[(size_t) b] - designedDb[(size_t) b]));
     bool allZero = true;
     for (int b = 0; b < numBands; ++b) if (smDb[(size_t) b] != 0.0f) { allZero = false; break; }
-    if (fftOn)
+    const bool fineDesign = fftOn || style != 0;
+    if (fineDesign)
         for (int k = 0; k < fineBins; ++k)
         {
             maxD = std::max (maxD, std::abs (smFineDb[(size_t) k] - designedFineDb[(size_t) k]));
             if (smFineDb[(size_t) k] != 0.0f) allZero = false;
         }
-    const bool modeChanged = fftOn != fftUsed;
-    fftUsed = fftOn;
+    const bool modeChanged = fineDesign != fftUsed || styleChanged;
+    fftUsed = fineDesign;
     if (maxD < 0.1f && ! modeChanged && ! (allZero && ! identityTo)) return;   // nothing audible changed: keep the filter
     designedDb = smDb;
     designedFineDb = smFineDb;
 
     std::vector<float>& nxt = hFrom;     // reuse: hFrom <- hNow, then hTo <- design
     nxt = hNow;
-    const bool id = designFir (smDb.data(), fftOn ? smFineDb.data() : nullptr, hTo.data());
+    const bool id = designFir (smDb.data(), fineDesign ? smFineDb.data() : nullptr, hTo.data());
     if (id && identityNow) { identityTo = true; fadePos = 1.0f; return; }
     identityTo = id;
     identityNow = false;
     fadePos = 0.0f;
+}
+
+// 2.13 smooth styles: plain per-bin mask, no gate / hold / tail tricks
+void CleanEngine::applyStyle (float a, const float* g, const float* fine) noexcept
+{
+    const float attenDb = amountToDb (a);
+    std::array<float, fineBins> m {};
+    for (int k = 0; k < fineBins; ++k) m[(size_t) k] = fine[k];
+    if (octaveFraction > 0.0f)
+    {
+        if (octaveFraction != octUsed) updateOctaveRanges();
+        octPre[0] = 0.0;
+        for (int k = 0; k < fineBins; ++k) octPre[(size_t) k + 1] = octPre[(size_t) k] + m[(size_t) k];
+        for (int k = 0; k < fineBins; ++k)
+        {
+            const int lo = octLo[(size_t) k], hi = octHi[(size_t) k];
+            m[(size_t) k] = (float) ((octPre[(size_t) hi + 1] - octPre[(size_t) lo]) / (hi - lo + 1));
+        }
+    }
+    for (int k = 0; k < fineBins; ++k)
+    {
+        float tgtK = 0.0f;
+        if (attenDb > 0.0f)
+            tgtK = std::clamp (20.0f * std::log10 (std::max (std::pow (m[(size_t) k], stExp), 1e-6f)), -attenDb, 0.0f);
+        float& sk = smFineDb[(size_t) k];
+        const float d = tgtK - sk;
+        sk += (d > 0.0f ? stOpenK : stCloseK) * d;
+        if (std::abs (d) < 0.05f) sk = tgtK;
+    }
+    // bands follow the same law (meter + band curve above the fine grid)
+    float avg = 0.0f;
+    for (int b = 0; b < numBands; ++b)
+    {
+        float tgt = 0.0f;
+        if (attenDb > 0.0f) tgt = std::clamp (20.0f * std::log10 (std::max (std::pow (std::clamp (g[b], 0.0f, 1.0f), stExp), 1e-6f)), -attenDb, 0.0f);
+        float& sb = smDb[(size_t) b];
+        const float d = tgt - sb;
+        sb += (d > 0.0f ? stOpenK : stCloseK) * d;
+        if (std::abs (d) < 0.05f) sb = tgt;
+        meterBandDb[(size_t) b].store (sb, std::memory_order_relaxed);
+        avg += sb;
+    }
+    meterAvgDb.store (avg / numBands, std::memory_order_relaxed);
+    meterVad.store (0.0f, std::memory_order_relaxed);
+}
+
+void CleanEngine::updateOctaveRanges() noexcept
+{
+    octUsed = octaveFraction;
+    const double half = octaveFraction > 0.0f ? std::pow (2.0, 0.5 / octaveFraction) : 1.0;
+    for (int k = 0; k < fineBins; ++k)
+    {
+        const double f = std::max (50.0, k * 50.0);
+        octLo[(size_t) k] = std::clamp ((int) std::floor (f / half / 50.0 + 0.5), 0, k);
+        octHi[(size_t) k] = std::clamp ((int) std::floor (f * half / 50.0 + 0.5), k, fineBins - 1);
+    }
 }
 
 void CleanEngine::onFrameComplete() noexcept
@@ -501,7 +592,8 @@ void CleanEngine::process (float* const* ch, int numCh, int numSamples, int scCh
             // amount changed (e.g. host bypass glide): re-design from the last mask right away
             if (std::abs (amountTarget - amountUsed) > 0.02f || (amountTarget <= 0.0f && amountUsed > 0.0f)
                 || fftTarget.load (std::memory_order_relaxed) != fftUsed
-                || brutalTarget.load (std::memory_order_relaxed) != brutalUsed)
+                || brutalTarget.load (std::memory_order_relaxed) != brutalUsed
+                || styleTarget.load (std::memory_order_relaxed) != styleUsed)
                 applyNewGains (lastGains.data(), lastLsnr, false);
 
             if (fadePos < 1.0f)
