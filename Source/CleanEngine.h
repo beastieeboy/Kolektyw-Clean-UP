@@ -53,7 +53,7 @@ public:
     float amountToDb (float a) const noexcept { return std::clamp (a, 0.0f, 1.0f) * (brutalUsed ? brutalAttenDb : maxAttenDb); }
     void setBrutal (bool on) noexcept { brutalTarget.store (on, std::memory_order_relaxed); }
     // 2.13 styles (blind-listening winners 14.12): 0 = classic (2.12 gate path),
-    // 1 = SMOOTH ("gladki B": open 10 / close 120 ms, 1/3 oct, g^0.8),
+    // 1 = SMOOTH ("laczony", blind round 3 winner: open 10 / close 60 ms, 1/3 oct, g^0.8),
     // 2 = CALM ("lagodny": open 40 / close 10 ms, no f smoothing, g^0.7). No gate, no hold.
     void setStyle (int s) noexcept { styleTarget.store (std::clamp (s, 0, 2), std::memory_order_relaxed); }
     // 2.12: optional lookahead 0..3 ms. The audio path is delayed, the analysis is not, so the
