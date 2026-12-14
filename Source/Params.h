@@ -7,6 +7,8 @@ namespace kc::params
     inline constexpr const char* bypass  = "bypass";
     inline constexpr const char* fft     = "fft";
     inline constexpr const char* release = "release";
+    inline constexpr const char* brutal  = "brutal";
+    inline constexpr const char* look    = "lookahead";
 
     inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     {
@@ -15,11 +17,14 @@ namespace kc::params
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { amount, 1 }, "Clean Amount",
                    NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f,
                    AudioParameterFloatAttributes().withLabel ("%")
-                       .withStringFromValueFunction ([] (float v, int) { return String (v, 0) + " %  (-" + String (v * 0.4f, 0) + " dB)"; })));
+                       .withStringFromValueFunction ([] (float v, int) { return String (v, 0) + " %  (-" + String (v * 0.24f, 0) + " dB)"; })));
         l.add (std::make_unique<AudioParameterBool> (ParameterID { bypass, 1 }, "Bypass", false));
         l.add (std::make_unique<AudioParameterBool> (ParameterID { fft, 1 }, "FFT (fine bands)", true));
+        l.add (std::make_unique<AudioParameterBool> (ParameterID { brutal, 1 }, "Brutal (-40 dB, harder cut)", false));
+        l.add (std::make_unique<AudioParameterChoice> (ParameterID { look, 1 }, "Lookahead",
+                   StringArray { "0 ms", "1 ms", "2 ms", "3 ms" }, 0));
         l.add (std::make_unique<AudioParameterFloat> (ParameterID { release, 1 }, "Release (fast - soft)",
-                   NormalisableRange<float> (0.0f, 100.0f, 1.0f), 30.0f,
+                   NormalisableRange<float> (0.0f, 100.0f, 1.0f), 20.0f,
                    AudioParameterFloatAttributes().withLabel ("%")
                        .withStringFromValueFunction ([] (float v, int) { return v < 15 ? String ("szybko ") + String (v, 0) : (v > 85 ? String ("miekko ") + String (v, 0) : String (v, 0)); })));
         return l;

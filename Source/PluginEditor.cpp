@@ -110,7 +110,8 @@ KolektywCleanEditor::KolektywCleanEditor (KolektywCleanProcessor& p)
       amountAtt (p.apvts, params::amount, amount),
       bypassAtt (p.apvts, params::bypass, bypass),
       fftAtt (p.apvts, params::fft, fftBtn),
-      releaseAtt (p.apvts, params::release, releaseSl)
+      releaseAtt (p.apvts, params::release, releaseSl),
+      brutalAtt (p.apvts, params::brutal, brutalBtn)
 {
     setLookAndFeel (&lnf);
     amount.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
@@ -130,6 +131,15 @@ KolektywCleanEditor::KolektywCleanEditor (KolektywCleanProcessor& p)
     releaseSl.setColour (juce::Slider::trackColourId, theme::accent);
     releaseSl.setTooltip ("Release: 0 = fast (10 ms, no hold), 100 = soft (slow return, hold, smoothing) - less pumping");
     addAndMakeVisible (releaseSl);
+    brutalBtn.setTooltip ("BRUTAL: knob goes to -40 dB and doubtful bins are cut harder (more bleed removed, some voice loss)");
+    addAndMakeVisible (brutalBtn);
+    lookBox.addItemList ({ "0 ms", "1 ms", "2 ms", "3 ms" }, 1);
+    lookBox.setTooltip ("LOOKAHEAD: delays the audio 0-3 ms so the cut lands earlier on snare hits and word starts (adds that much latency)");
+    addAndMakeVisible (lookBox);
+    lookAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.apvts, params::look, lookBox);
+    lookLbl.setText ("LOOKAHEAD", juce::dontSendNotification);
+    lookLbl.setJustificationType (juce::Justification::centredRight);
+    addAndMakeVisible (lookLbl);
     addAndMakeVisible (fftBtn);
     addAndMakeVisible (display);
     setSize (560, 370);
@@ -204,8 +214,11 @@ void KolektywCleanEditor::paint (juce::Graphics& g)
 void KolektywCleanEditor::resized()
 {
     amount.setBounds (18, 80, 190, 190);
-    bypass.setBounds (18, 284, 90, 28);
-    fftBtn.setBounds (118, 284, 90, 28);
+    bypass.setBounds (18, 284, 60, 28);
+    fftBtn.setBounds (83, 284, 60, 28);
+    brutalBtn.setBounds (148, 284, 60, 28);
+    lookLbl.setBounds (226, 284, 90, 28);
+    lookBox.setBounds (320, 284, 80, 28);
     releaseSl.setBounds (96, 328, getWidth() - 114, 22);
     display.setBounds (226, 62, getWidth() - 244, 200);
 }

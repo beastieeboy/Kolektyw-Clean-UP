@@ -48,8 +48,15 @@ public:
     void setFftMode (bool on) noexcept { fftTarget.store (on, std::memory_order_relaxed); }
     // 2.11 Release character 0..1: 0 = fast (10 ms, no hold, no smoothing), 1 = soft (slow open, hold, smoothing)
     void setRelease (float r01) noexcept { releaseTarget.store (std::clamp (r01, 0.0f, 1.0f), std::memory_order_relaxed); }
-    static constexpr float maxAttenDb = 40.0f;
-    static float amountToDb (float a) noexcept { return std::clamp (a, 0.0f, 1.0f) * maxAttenDb; }
+    // 2.12: like DeFeedback (floor ~ -18 dB) the knob goes smoothly to -24 dB; BRUTAL extends it to -40 dB
+    static constexpr float maxAttenDb = 24.0f, brutalAttenDb = 40.0f;
+    float amountToDb (float a) const noexcept { return std::clamp (a, 0.0f, 1.0f) * (brutalUsed ? brutalAttenDb : maxAttenDb); }
+    void setBrutal (bool on) noexcept { brutalTarget.store (on, std::memory_order_relaxed); }
+    // 2.12: optional lookahead 0..3 ms. The audio path is delayed, the analysis is not, so the
+    // gain decision comes that much earlier relative to the sound. Report via latencySamples().
+    void setLookaheadMs (int ms) noexcept { lookTarget.store (std::clamp (ms, 0, maxLookMs), std::memory_order_relaxed); }
+    int  latencySamples() const noexcept { return (int) std::lround (lookTarget.load (std::memory_order_relaxed) * fs * 0.001); }
+    static constexpr int maxLookMs = 3;
 
     // In-place processing, channels linked. Real-time safe.
     void process (float* const* channels, int numChannels, int numSamples, int sideChainChannels = -1) noexcept;
@@ -121,7 +128,12 @@ private:
     std::array<float, numBands> lastGains {};
     std::array<float, fineBins> lastFine {}, fineSm {}, smFineDb {}, designedFineDb {};
     std::atomic<bool> fftTarget { false };
-    std::atomic<float> releaseTarget { 0.3f };
+    std::atomic<float> releaseTarget { 0.2f };
+    std::atomic<bool> brutalTarget { false };
+    std::atomic<int> lookTarget { 0 };
+    int lookUsed = 0, lookLen = 0, lookPos = 0;
+    std::vector<std::vector<float>> lookBuf;   // per channel ring, max 3 ms
+    bool brutalUsed = false;
     float releaseUsed = -1.0f;
     float openVoiceK = 1.0f, fineSide = 0.0f;
     void updateTiming (float r) noexcept;

@@ -278,8 +278,8 @@ int main (int argc, char** argv)
             const double nr = rmsDb (noise, a, b) - rmsDb (n2, a, b);
             const double mixLoss = rmsDb (mixIn, a, b) - rmsDb (mix, a, b);
             std::printf ("amount %.0f%% (limit %.0f dB): noise-only reduction %.1f dB, voice+noise level change %.2f dB\n",
-                         amt * 100, kc::CleanEngine::amountToDb (amt), nr, -mixLoss);
-            if (KC_HAVE_DFN && amt == 1.0f) check (nr >= 0.5 * kc::CleanEngine::amountToDb (amt) * 0.5, "real model: pink noise reduced");
+                         amt * 100, (amt * kc::CleanEngine::maxAttenDb), nr, -mixLoss);
+            if (KC_HAVE_DFN && amt == 1.0f) check (nr >= 0.5 * (amt * kc::CleanEngine::maxAttenDb) * 0.5, "real model: pink noise reduced");
             if (amt == 1.0f) { std::vector<const Buf*> w { &mixIn, &mix }; writeWav (outDir + "/voice_noise_in_out.wav", w, fs); }
         }
     }
@@ -298,13 +298,24 @@ int main (int argc, char** argv)
 
     // 8) Anti-phase background (L = -R) must be reduced like any background
     {
-        kc::CleanEngine e; e.setAmount (0.6f); e.prepare (fs, 2, false);
+        kc::CleanEngine e; e.setAmount (1.0f); e.prepare (fs, 2, false);
         Buf l = makePink (fs, 6.0, 31); scaleTo (l, -30); Buf r = l; for (auto& v : r) v = -v;
         Buf li = l;
         for (size_t p = 0; p < l.size(); p += 128) { float* c[2] = { l.data() + p, r.data() + p }; e.process (c, 2, 128); }
         const double red = rmsDb (li, 2 * fs, li.size()) - rmsDb (l, 2 * fs, l.size());
-        std::printf ("anti-phase noise reduction @60%%: %.1f dB\n", red);
-        check (red > 20.0, "anti-phase background reduced");
+        std::printf ("anti-phase noise reduction @100%%: %.1f dB\n", red);
+        check (red > 0.8 * kc::CleanEngine::maxAttenDb, "anti-phase background reduced");
+    }
+
+    // 8b) Lookahead: at amount 0 the output is the input delayed by exactly the reported latency
+    {
+        kc::CleanEngine e; e.setAmount (0.0f); e.setLookaheadMs (2); e.prepare (fs, 1, false);
+        const int d = e.latencySamples();
+        Buf x = makePink (fs, 1.0, 77); Buf y = x;
+        for (size_t p = 0; p < y.size(); p += 100) { float* c[1] = { y.data() + p }; e.process (c, 1, (int) std::min<size_t> (100, y.size() - p)); }
+        double err = 0; for (size_t i = (size_t) d; i < x.size(); ++i) err = std::max (err, (double) std::abs (y[i] - x[i - (size_t) d]));
+        std::printf ("lookahead 2 ms: latency %d samples, max err %.3g\n", d, err);
+        check (d == (int) std::lround (0.002 * fs) && err < 1e-6, "lookahead delays audio by the reported latency");
     }
 
     std::printf ("%s (%d failures)\n", failures ? "FAILED" : "ALL PASSED", failures);

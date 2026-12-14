@@ -90,6 +90,8 @@ void CleanEngine::prepare (double sampleRate, int maxChannels, bool realtimeWork
     hFrom.assign ((size_t) firLen, 0.0f); hTo = hFrom; hNow = hFrom;
     hist.assign ((size_t) maxCh, std::vector<float> ((size_t) firLen * 2, 0.0f));
     clampEnv.assign ((size_t) maxCh, 0.0f); clampGain.assign ((size_t) maxCh, 1.0f);
+    lookBuf.assign ((size_t) maxCh, std::vector<float> ((size_t) std::lround (maxLookMs * fs * 0.001) + 2, 0.0f));
+    lookUsed = -1; lookLen = 0; lookPos = 0;
     envRel  = (float) std::exp (-1.0 / (0.020 * fs));
     gainRel = (float) (1.0 - std::exp (-1.0 / (0.005 * fs)));
     dN = std::clamp (firLen * 4, 4096, designN);
@@ -304,6 +306,9 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
     const float a = std::clamp (amountTarget, 0.0f, 1.0f);
     const bool fftOn = fftTarget.load (std::memory_order_relaxed);
     { const float rr = releaseTarget.load (std::memory_order_relaxed); if (rr != releaseUsed) updateTiming (rr); }
+    brutalUsed = brutalTarget.load (std::memory_order_relaxed);
+    // BRUTAL: doubtful (partly voiced) bins are cut harder: mask exponent 1.5 instead of 0.75
+    maskExponent = brutalUsed ? 1.5f : 0.75f;
 
     // voice gate (hysteresis + hold) on the network's local SNR
     if (fromNetwork)
@@ -495,7 +500,8 @@ void CleanEngine::process (float* const* ch, int numCh, int numSamples, int scCh
 
             // amount changed (e.g. host bypass glide): re-design from the last mask right away
             if (std::abs (amountTarget - amountUsed) > 0.02f || (amountTarget <= 0.0f && amountUsed > 0.0f)
-                || fftTarget.load (std::memory_order_relaxed) != fftUsed)
+                || fftTarget.load (std::memory_order_relaxed) != fftUsed
+                || brutalTarget.load (std::memory_order_relaxed) != brutalUsed)
                 applyNewGains (lastGains.data(), lastLsnr, false);
 
             if (fadePos < 1.0f)
@@ -535,6 +541,36 @@ void CleanEngine::process (float* const* ch, int numCh, int numSamples, int scCh
                 }
             }
             scPrev = m;
+        }
+
+        // ---- optional lookahead: delay the audio, not the analysis
+        {
+            const int lt = lookTarget.load (std::memory_order_relaxed);
+            if (lt != lookUsed)
+            {
+                lookUsed = lt;
+                lookLen = std::min ((int) std::lround (lt * fs * 0.001), (int) lookBuf[0].size() - 1);
+                for (auto& b : lookBuf) std::fill (b.begin(), b.end(), 0.0f);
+                lookPos = 0;
+            }
+            if (lookLen > 0)
+            {
+                const int R = lookLen + 1;
+                int lp = lookPos;
+                for (int c = 0; c < numCh; ++c)
+                {
+                    float* x = ch[c] + pos; float* b = lookBuf[(size_t) c].data();
+                    lp = lookPos;
+                    for (int i = 0; i < n; ++i)
+                    {
+                        b[lp] = x[i];
+                        int rp = lp - lookLen; if (rp < 0) rp += R;
+                        x[i] = b[rp];
+                        lp = (lp + 1 == R) ? 0 : lp + 1;
+                    }
+                }
+                lookPos = lp;
+            }
         }
 
         // ---- audio path: min-phase FIR, direct convolution, zero latency

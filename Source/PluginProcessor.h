@@ -45,6 +45,8 @@ private:
     juce::AudioParameterBool* bypassParam = nullptr;
     std::atomic<float>* fftParam = nullptr;
     std::atomic<float>* releaseParam = nullptr;
+    std::atomic<float>* brutalParam = nullptr;
+    std::atomic<float>* lookParam = nullptr;
     double fs = 48000.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KolektywCleanProcessor)
