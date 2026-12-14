@@ -30,9 +30,9 @@ public:
     static constexpr int queueSlots = 8;
     static constexpr int maxFir     = 2048;
     static constexpr int designN    = 8192;   // max cepstrum FFT size
-    // 2.10 FFT mode: per-bin mask (50 Hz bins) up to fineMaxHz instead of the 32 ERB bands
-    static constexpr int fineBins   = 101;    // bins 0..100 = 0..5000 Hz
-    static constexpr double fineMaxHz = 5000.0, fineBlendHz = 500.0;
+    // FFT mode: per-bin mask (50 Hz bins) instead of the 32 ERB bands; 2.11: full band
+    static constexpr int fineBins   = 481;    // bins 0..480 = 0..24000 Hz
+    static constexpr double fineMaxHz = 24000.0, fineBlendHz = 500.0;
 
     CleanEngine();
     ~CleanEngine();
@@ -46,6 +46,8 @@ public:
     void setAmount (float amount01) noexcept { amountTarget = amount01; }
     // FFT switch: false = 32 ERB bands (as before), true = fine per-bin mask below 5 kHz
     void setFftMode (bool on) noexcept { fftTarget.store (on, std::memory_order_relaxed); }
+    // 2.11 Release character 0..1: 0 = fast (10 ms, no hold, no smoothing), 1 = soft (slow open, hold, smoothing)
+    void setRelease (float r01) noexcept { releaseTarget.store (std::clamp (r01, 0.0f, 1.0f), std::memory_order_relaxed); }
     static constexpr float maxAttenDb = 40.0f;
     static float amountToDb (float a) noexcept { return std::clamp (a, 0.0f, 1.0f) * maxAttenDb; }
 
@@ -119,6 +121,10 @@ private:
     std::array<float, numBands> lastGains {};
     std::array<float, fineBins> lastFine {}, fineSm {}, smFineDb {}, designedFineDb {};
     std::atomic<bool> fftTarget { false };
+    std::atomic<float> releaseTarget { 0.3f };
+    float releaseUsed = -1.0f;
+    float openVoiceK = 1.0f, fineSide = 0.0f;
+    void updateTiming (float r) noexcept;
     bool fftUsed = false;
     float lastLsnr = 0.0f;
     bool  voiceOn = false, voiceStrong = false;

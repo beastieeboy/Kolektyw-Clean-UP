@@ -214,6 +214,19 @@ int main (int argc, char** argv)
         check (fin, "FFT toggle during playback: finite output");
     }
 
+    // 4c) Release knob extremes: finite, no overshoot, zero latency kept
+    for (float rel : { 0.0f, 1.0f })
+    {
+        kc::CleanEngine e; e.setAmount (1.0f); e.setFftMode (true); e.setRelease (rel); e.prepare (fs, 1, false);
+        Buf x = makePink (fs, 4.0, 5); scaleTo (x, -40);
+        for (size_t i = fs; i < 3 * (size_t) fs; ++i) x[i] += (float) (0.3 * std::sin (2 * PI * 330.0 * i / fs));
+        float inPk = 0; for (auto v : x) inPk = std::max (inPk, std::fabs (v));
+        for (size_t p = 0; p < x.size(); p += 128) { float* c[1] = { x.data() + p }; e.process (c, 1, (int) std::min<size_t> (128, x.size() - p)); }
+        float outPk = 0; bool fin = true; for (auto v : x) { outPk = std::max (outPk, std::fabs (v)); fin &= std::isfinite (v); }
+        std::printf ("release %.0f: peak in %.3f out %.3f\n", rel * 100, inPk, outPk);
+        check (fin && outPk <= 1.12f * inPk, rel == 0.0f ? "release fast: finite, no overshoot" : "release soft: finite, no overshoot");
+    }
+
     // 5) Mapping accuracy: smooth random masks and single open bands (vocal harmonics)
     {
         kc::CleanEngine e; e.prepare (fs, 1, false);

@@ -109,7 +109,8 @@ KolektywCleanEditor::KolektywCleanEditor (KolektywCleanProcessor& p)
     : AudioProcessorEditor (&p), proc (p), display (p.engine),
       amountAtt (p.apvts, params::amount, amount),
       bypassAtt (p.apvts, params::bypass, bypass),
-      fftAtt (p.apvts, params::fft, fftBtn)
+      fftAtt (p.apvts, params::fft, fftBtn),
+      releaseAtt (p.apvts, params::release, releaseSl)
 {
     setLookAndFeel (&lnf);
     amount.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
@@ -120,10 +121,18 @@ KolektywCleanEditor::KolektywCleanEditor (KolektywCleanProcessor& p)
     amount.setColour (juce::Slider::textBoxTextColourId, theme::text);
     addAndMakeVisible (amount);
     addAndMakeVisible (bypass);
-    fftBtn.setTooltip ("FFT: fine 50 Hz mask below 5 kHz (cuts music between voice harmonics). Off = 32 bands as before.");
+    fftBtn.setTooltip ("FFT: fine 50 Hz mask over the whole band (cuts music between voice harmonics). Off = 32 bands as in 2.7.");
+    releaseSl.setSliderStyle (juce::Slider::LinearHorizontal);
+    releaseSl.setTextBoxStyle (juce::Slider::TextBoxRight, false, 90, 20);
+    releaseSl.setDoubleClickReturnValue (true, 30.0);
+    releaseSl.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    releaseSl.setColour (juce::Slider::textBoxTextColourId, theme::text);
+    releaseSl.setColour (juce::Slider::trackColourId, theme::accent);
+    releaseSl.setTooltip ("Release: 0 = fast (10 ms, no hold), 100 = soft (slow return, hold, smoothing) - less pumping");
+    addAndMakeVisible (releaseSl);
     addAndMakeVisible (fftBtn);
     addAndMakeVisible (display);
-    setSize (560, 330);
+    setSize (560, 370);
     startTimerHz (30);
 }
 
@@ -174,6 +183,10 @@ void KolektywCleanEditor::paint (juce::Graphics& g)
     g.setColour (theme::textDim);
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
     g.drawText ("CLEAN AMOUNT", juce::Rectangle<int> (18, 62, 190, 16), juce::Justification::centred);
+    g.drawText ("RELEASE", juce::Rectangle<int> (18, 330, 80, 20), juce::Justification::centredLeft);
+    g.setFont (juce::FontOptions (10.0f));
+    g.drawText ("szybko", juce::Rectangle<int> (96, 346, 60, 12), juce::Justification::centredLeft);
+    g.drawText ("miekko", juce::Rectangle<int> (getWidth() - 200, 346, 80, 12), juce::Justification::centredRight);
 
     // status line under display
     auto status = juce::Rectangle<int> (226, 268, getWidth() - 244, 18);
@@ -193,6 +206,7 @@ void KolektywCleanEditor::resized()
     amount.setBounds (18, 80, 190, 190);
     bypass.setBounds (18, 284, 90, 28);
     fftBtn.setBounds (118, 284, 90, 28);
+    releaseSl.setBounds (96, 328, getWidth() - 114, 22);
     display.setBounds (226, 62, getWidth() - 244, 200);
 }
 

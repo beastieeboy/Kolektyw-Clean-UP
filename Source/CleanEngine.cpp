@@ -146,6 +146,7 @@ void CleanEngine::reset()
     lastGains.fill (1.0f);
     lastFine.fill (1.0f); fineSm.fill (1.0f); smFineDb.fill (0.0f); designedFineDb.fill (0.0f);
     fftUsed = false;
+    releaseUsed = -1.0f;
     voiceOn = false; voiceStrong = false; holdLeft = 0;
     designedDb.fill (0.0f);
     std::fill (clampEnv.begin(), clampEnv.end(), 0.0f); std::fill (clampGain.begin(), clampGain.end(), 1.0f);
@@ -156,6 +157,25 @@ void CleanEngine::reset()
     inWrite.store (0); inRead.store (0); outWrite.store (0); outRead.store (0);
     aa1.z1 = aa1.z2 = aa2.z1 = aa2.z2 = 0.0f;
     for (auto& m : meterBandDb) m.store (0.0f);
+}
+
+// ---------------------------------------------------------------- 2.11 release character
+void CleanEngine::updateTiming (float r) noexcept
+{
+    // r = 0: fast (open 2 / close 10 ms, no hold, no smoothing) – best on the LIVE metric
+    // r = 1: soft (open 90 ms with 12 ms unlock on confident voice, close 40 ms, hold 80 ms, smoothing)
+    auto lerp = [r] (float a, float b) { return a + (b - a) * r; };
+    const double frameMs = 1000.0 * frameSize / 48000.0;
+    auto k = [frameMs] (float ms) { return (float) (1.0 - std::exp (-frameMs / std::max (0.1f, ms))); };
+    openK       = k (lerp (2.0f, 90.0f));
+    openVoiceK  = k (std::min (lerp (2.0f, 90.0f), 12.0f));
+    closeK      = k (lerp (10.0f, 40.0f));
+    closeVoiceK = k (lerp (10.0f, 150.0f));
+    tailCloseK  = k (lerp (10.0f, 80.0f));
+    holdFrames  = (int) std::lround (lerp (0.0f, 80.0f) / frameMs);
+    freqSmooth  = lerp (0.0f, 0.15f);
+    fineSide    = lerp (0.0f, 0.25f);
+    releaseUsed = r;
 }
 
 // ---------------------------------------------------------------- mapping
@@ -283,6 +303,7 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
 {
     const float a = std::clamp (amountTarget, 0.0f, 1.0f);
     const bool fftOn = fftTarget.load (std::memory_order_relaxed);
+    { const float rr = releaseTarget.load (std::memory_order_relaxed); if (rr != releaseUsed) updateTiming (rr); }
 
     // voice gate (hysteresis + hold) on the network's local SNR
     if (fromNetwork)
@@ -324,7 +345,7 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
     {
         float& s = smDb[(size_t) b];
         const float d = tgt[(size_t) b] - s;
-        s += (d > 0.0f ? openK : (voiceStrong ? closeVoiceK : (tailBand[(size_t) b] ? tailCloseK : closeK))) * d;
+        s += (d > 0.0f ? (voiceStrong ? openVoiceK : openK) : (voiceStrong ? closeVoiceK : (tailBand[(size_t) b] ? tailCloseK : closeK))) * d;
         if (std::abs (tgt[(size_t) b] - s) < 0.05f) s = tgt[(size_t) b];
         meterBandDb[(size_t) b].store (s, std::memory_order_relaxed);
         avg += s;
@@ -353,7 +374,7 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
                 if (! (voiceGate && ! voiceOn))
                 {
                     const float l = fineSm[(size_t) std::max (0, k - 1)], c = fineSm[(size_t) k], r = fineSm[(size_t) std::min (fineBins - 1, k + 1)];
-                    const float m = std::clamp (0.5f * c + 0.25f * (l + r), 0.0f, 1.0f);
+                    const float m = std::clamp ((1.0f - 2.0f * fineSide) * c + fineSide * (l + r), 0.0f, 1.0f);
                     ge = voiceStrong ? std::pow (std::min (1.0f, m / maskUnity), maskExponent)
                                      : (m >= tailMask ? std::pow (m, maskExponent) : m * m);
                     tail = ! voiceStrong && voiceOn && m >= tailMask;
@@ -363,7 +384,7 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
             float& sk = smFineDb[(size_t) k];
             if (! fftUsed) sk = curveDbAt (smDb.data(), k * 50.0);   // switch-on: start from the band curve
             const float d = tgtK - sk;
-            sk += (d > 0.0f ? openK : (voiceStrong ? closeVoiceK : (tail ? tailCloseK : closeK))) * d;
+            sk += (d > 0.0f ? (voiceStrong ? openVoiceK : openK) : (voiceStrong ? closeVoiceK : (tail ? tailCloseK : closeK))) * d;
             if (std::abs (tgtK - sk) < 0.05f) sk = tgtK;
         }
     }
