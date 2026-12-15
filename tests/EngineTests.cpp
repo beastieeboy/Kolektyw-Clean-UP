@@ -294,7 +294,8 @@ int main (int argc, char** argv)
         Buf noise = makePink (fs, secs, 4); scaleTo (noise, -30);
         for (float amt : { 0.3f, 0.6f, 1.0f })
         {
-            kc::CleanEngine en, ev; en.setAmount (amt); en.prepare (fs, 1, false); ev.setAmount (amt); ev.prepare (fs, 1, false);
+            kc::CleanEngine en, ev; en.lowKeepHz = ev.lowKeepHz = 0.0f;   // pink noise: 1/3 of its energy sits below 200 Hz
+            en.setAmount (amt); en.prepare (fs, 1, false); ev.setAmount (amt); ev.prepare (fs, 1, false);
             // drive both engines with the mixture, apply the same gains to components via linearity:
             // process mixture, noise-only and voice-only through three engines fed identical side chains is not possible,
             // so measure noise-only reduction and mixture-vs-input voice band level.
