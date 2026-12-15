@@ -192,6 +192,11 @@ void KolektywCleanEditor::paint (juce::Graphics& g)
     g.setFont (juce::FontOptions (12.0f));
     g.setColour (theme::accent);
     g.drawText ("LATENCY " + juce::String (proc.getLatencySamples()) + " smp", top, juce::Justification::centredRight);
+    {   // 2.15: side-chain 3/4 status
+        const bool on = proc.engine.meterRefActive.load (std::memory_order_relaxed);
+        g.setColour (on ? theme::accent : theme::textDim);
+        g.drawText (proc.engine.modelHasRef() ? (on ? "3/4 ON" : "3/4 --") : "", top.withTrimmedRight (130), juce::Justification::centredRight);
+    }
 
     // left column labels
     g.setColour (theme::textDim);

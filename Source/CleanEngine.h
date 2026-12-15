@@ -63,7 +63,13 @@ public:
     static constexpr int maxLookMs = 3;
 
     // In-place processing, channels linked. Real-time safe.
-    void process (float* const* channels, int numChannels, int numSamples, int sideChainChannels = -1) noexcept;
+    // 2.15: ref = optional 3/4 side-chain bus (band WITHOUT the vocal), refChannels 0 = none.
+    // Analysis only; it never reaches the audio path.
+    void process (float* const* channels, int numChannels, int numSamples, int sideChainChannels = -1,
+                  const float* const* ref = nullptr, int refChannels = 0) noexcept;
+    bool modelHasRef() const noexcept { return hasRef; }
+    std::atomic<bool> meterRefActive { false };   // 3/4 signal present in the last frame
+    float refOnDb = -70.0f;                        // 3/4 frame RMS above this = reference used
 
     bool isModelLoaded() const noexcept { return dfn != nullptr; }
     int  firLength() const noexcept { return firLen; }
@@ -100,7 +106,7 @@ private:
 
     void onFrameComplete() noexcept;
     void consumeResults() noexcept;
-    float computeGains (const float* frame, float* gains, float& keep, float* fine) noexcept;
+    float computeGains (const float* frame, const float* ref, float* gains, float& keep, float* fine) noexcept;
     void applyNewGains (const float* gains, float lsnr, bool fromNetwork, float keep = 1.0f, const float* fine = nullptr) noexcept;
     void workerLoop();
 
@@ -154,8 +160,8 @@ public:
     float lowKeepHz = 120.0f, lowFadeHz = 200.0f;
     // 2.15: frequency-dependent close (release) like DeFeedback: fast in the lows, slower up top.
     // closeLoMs at <= 100 Hz, closeHiMs at >= 8 kHz, log-frequency in between. <= 0 = one time for all.
-    float closeLoMs = 0.0f, closeHiMs = 0.0f;   // 2.15: no cut below 120 Hz, fade to 200 Hz               // 2.15: level-normalise the side chain before the network
-    double agcPow = 0.00398;
+    float closeLoMs = 40.0f, closeHiMs = 200.0f;   // DeFeedback-like: 40 ms in the lows -> 200 ms up top
+    double agcPow = 0.00398, refAgcPow = 0.0079;
 private:
     std::array<int, fineBins> octLo {}, octHi {};
     std::array<double, fineBins + 1> octPre {};
@@ -173,6 +179,9 @@ private:
     // side chain
     KcDfn* dfn = nullptr;
     std::array<float, frameSize> scBuf {};
+    std::array<float, frameSize> refBuf {};
+    float refPrev = 0.0f;
+    bool hasRef = false;
     int scFill = 0;
     double midE = 0.0, sideE = 0.0;
     bool sideDominant = false;      // frame energy mostly in L-R: background by definition
@@ -184,12 +193,13 @@ private:
     struct LP2 { float b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
         void setup (double f, double q, double fs);
         float tick (float x) noexcept { const float y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; } };
-    LP2 aa1, aa2;
+    LP2 aa1, aa2, raa1, raa2;
     bool needAA = false;
 
     // worker hand-off (single producer / single consumer, wait-free on the audio side)
     bool useWorker = false;
-    std::array<std::array<float, frameSize>, queueSlots> inQ {};
+    struct Frame { std::array<float, frameSize> sc {}; std::array<float, frameSize> ref {}; bool useRef = false; };
+    std::array<Frame, queueSlots> inQ {};
     std::atomic<unsigned> inWrite { 0 }, inRead { 0 };
     struct Result { std::array<float, numBands> g {}; std::array<float, fineBins> fine {}; float lsnr = 0.0f; float keep = 1.0f; };
     std::array<Result, queueSlots> outQ {};

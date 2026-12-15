@@ -71,6 +71,7 @@ if(KC_BUILD_TESTS)
     add_executable(EngineTests tests/EngineTests.cpp)
     target_link_libraries(EngineTests PRIVATE kc_engine)
     target_include_directories(EngineTests PRIVATE third_party/kc_dfn)
+    target_compile_definitions(EngineTests PRIVATE KC_HAVE_DFN=${KC_HAVE_DFN})
 
     juce_add_console_app(PluginTests PRODUCT_NAME "PluginTests")
     target_sources(PluginTests PRIVATE tests/PluginTests.cpp ${KC_SOURCES})

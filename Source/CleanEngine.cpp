@@ -92,7 +92,7 @@ void CleanEngine::prepare (double sampleRate, int maxChannels, bool realtimeWork
     clampEnv.assign ((size_t) maxCh, 0.0f); clampGain.assign ((size_t) maxCh, 1.0f);
     lookBuf.assign ((size_t) maxCh, std::vector<float> ((size_t) std::lround (maxLookMs * fs * 0.001) + 2, 0.0f));
     lookUsed = -1; lookLen = 0; lookPos = 0;
-    agcPow = 0.00398;
+    agcPow = 0.00398; refAgcPow = 0.0079;
     envRel  = (float) std::exp (-1.0 / (0.020 * fs));
     gainRel = (float) (1.0 - std::exp (-1.0 / (0.005 * fs)));
     dN = std::clamp (firLen * 4, 4096, designN);
@@ -123,9 +123,10 @@ void CleanEngine::prepare (double sampleRate, int maxChannels, bool realtimeWork
     holdFrames = std::max (0, (int) std::lround (holdMs / frameMs));
 
     dfn = kc_dfn_create();
+    hasRef = dfn != nullptr && kc_dfn_has_ref (dfn) != 0;
 
     needAA = fs > 50000.0;
-    if (needAA) { aa1.setup (20000.0, 0.5412, fs); aa2.setup (20000.0, 1.3066, fs); }
+    if (needAA) { aa1.setup (20000.0, 0.5412, fs); aa2.setup (20000.0, 1.3066, fs); raa1 = aa1; raa2 = aa2; }
 
     reset();
 
@@ -154,11 +155,12 @@ void CleanEngine::reset()
     designedDb.fill (0.0f);
     std::fill (clampEnv.begin(), clampEnv.end(), 0.0f); std::fill (clampGain.begin(), clampGain.end(), 1.0f);
     amountUsed = -1.0f;
-    scFill = 0; scPhase = 0.0; scPrev = 0.0f;
+    scFill = 0; scPhase = 0.0; scPrev = 0.0f; refPrev = 0.0f;
     midE = sideE = 0.0; sideDominant = false;
     subPos = 0;
     inWrite.store (0); inRead.store (0); outWrite.store (0); outRead.store (0);
     aa1.z1 = aa1.z2 = aa2.z1 = aa2.z2 = 0.0f;
+    raa1.z1 = raa1.z2 = raa2.z1 = raa2.z2 = 0.0f;
     for (auto& m : meterBandDb) m.store (0.0f);
 }
 
@@ -296,8 +298,9 @@ bool CleanEngine::designFir (const float* bandDb, const float* fineDb, float* h)
 }
 
 // ---------------------------------------------------------------- side chain
-float CleanEngine::computeGains (const float* frame, float* gains, float& keep, float* fine) noexcept
+float CleanEngine::computeGains (const float* frame, const float* ref, float* gains, float& keep, float* fine) noexcept
 {
+    if (dfn != nullptr && hasRef) kc_dfn_set_ref (dfn, ref);   // nullptr = zeros (no 3/4 this frame)
     if (dfn == nullptr) { for (int b = 0; b < numBands; ++b) gains[b] = 1.0f; for (int k = 0; k < fineBins; ++k) fine[k] = 1.0f; keep = 1.0f; return 40.0f; }
     const float l = kc_dfn_process (dfn, frame, gains);
     keep = kc_dfn_keep (dfn);
@@ -550,19 +553,34 @@ void CleanEngine::onFrameComplete() noexcept
         const float gn = (float) std::clamp (std::sqrt (target / std::max (agcPow, 1e-12)), 1.0, 31.6);   // 0..+30 dB, never attenuate
         for (float& v : scBuf) v *= gn;
     }
+    // 3/4 has its own level normalisation: in training the reference was set to -30..-12 dBFS RMS
+    // independently of the mic, so bring it to ~-21 dBFS (slow, ~2 s, frozen on near-silence).
+    // Used only when there is real signal on the bus (decided on the raw level).
+    bool useRef = false;
+    if (hasRef)
+    {
+        double e = 0.0;
+        for (float v : refBuf) e += (double) v * v;
+        e /= (double) frameSize;
+        useRef = e > std::pow (10.0, refOnDb / 10.0);
+        if (e > 3.2e-8) refAgcPow += 0.005 * (e - refAgcPow);
+        const float gr = (float) std::clamp (std::sqrt (0.0079 / std::max (refAgcPow, 1e-12)), 0.1, 31.6);
+        for (float& v : refBuf) v *= gr;
+    }
+    meterRefActive.store (useRef, std::memory_order_relaxed);
     if (! useWorker)
     {
         std::array<float, numBands> g {};
         std::array<float, fineBins> fn {};
         float kp = 1.0f;
-        const float l = computeGains (scBuf.data(), g.data(), kp, fn.data());
+        const float l = computeGains (scBuf.data(), useRef ? refBuf.data() : nullptr, g.data(), kp, fn.data());
         applyNewGains (g.data(), l, true, kp, fn.data());
         return;
     }
     const unsigned w = inWrite.load (std::memory_order_relaxed);
     const unsigned r = inRead.load (std::memory_order_acquire);
     if (w - r >= (unsigned) queueSlots) { droppedFrames.fetch_add (1, std::memory_order_relaxed); return; }
-    inQ[w % queueSlots] = scBuf;
+    { auto& q = inQ[w % queueSlots]; q.sc = scBuf; q.useRef = useRef; if (useRef) q.ref = refBuf; }
     inWrite.store (w + 1, std::memory_order_release);
 }
 
@@ -591,11 +609,11 @@ void CleanEngine::workerLoop()
             std::this_thread::sleep_for (std::chrono::microseconds (250));
             continue;
         }
-        const auto frame = inQ[r % queueSlots];
+        const auto frame = inQ[r % queueSlots];   // copy, then release the slot
         inRead.store (r + 1, std::memory_order_release);
 
         Result res;
-        res.lsnr = computeGains (frame.data(), res.g.data(), res.keep, res.fine.data());
+        res.lsnr = computeGains (frame.sc.data(), frame.useRef ? frame.ref.data() : nullptr, res.g.data(), res.keep, res.fine.data());
 
         const unsigned ow = outWrite.load (std::memory_order_relaxed);
         outQ[ow % queueSlots] = res;
@@ -604,7 +622,7 @@ void CleanEngine::workerLoop()
 }
 
 // ---------------------------------------------------------------- audio
-void CleanEngine::process (float* const* ch, int numCh, int numSamples, int scCh) noexcept
+void CleanEngine::process (float* const* ch, int numCh, int numSamples, int scCh, const float* const* ref, int refCh) noexcept
 {
     numCh = std::min (numCh, maxCh);
     if (numCh <= 0) return;
@@ -650,13 +668,22 @@ void CleanEngine::process (float* const* ch, int numCh, int numSamples, int scCh
             m *= invCh;
             if (scCh == 2) { const float sd = 0.5f * (ch[0][pos + i] - ch[1][pos + i]); midE += (double) m * m; sideE += (double) sd * sd; }
             if (needAA) { m = aa1.tick (m); m = aa2.tick (m); }
+            float mr = 0.0f;
+            if (refCh > 0)
+            {
+                for (int c = 0; c < refCh; ++c) mr += ref[c][pos + i];
+                mr /= (float) refCh;
+                if (needAA) { mr = raa1.tick (mr); mr = raa2.tick (mr); }
+            }
 
             scPhase += outPerIn;
             while (scPhase >= 1.0)
             {
                 scPhase -= 1.0;
                 const float frac = (float) (1.0 - scPhase / outPerIn);
-                scBuf[(size_t) scFill++] = scPrev + (m - scPrev) * std::clamp (frac, 0.0f, 1.0f);
+                const float fr = std::clamp (frac, 0.0f, 1.0f);
+                refBuf[(size_t) scFill] = refPrev + (mr - refPrev) * fr;
+                scBuf[(size_t) scFill++] = scPrev + (m - scPrev) * fr;
                 if (scFill == frameSize)
                 {
                     sideDominant = sideE > 3.0 * midE + 1e-12;
@@ -664,7 +691,7 @@ void CleanEngine::process (float* const* ch, int numCh, int numSamples, int scCh
                     onFrameComplete(); scFill = 0;
                 }
             }
-            scPrev = m;
+            scPrev = m; refPrev = mr;
         }
 
         // ---- optional lookahead: delay the audio, not the analysis

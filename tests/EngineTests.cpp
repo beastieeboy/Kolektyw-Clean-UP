@@ -357,6 +357,37 @@ int main (int argc, char** argv)
         check (d == (int) std::lround (0.002 * fs) && err < 1e-6, "lookahead delays audio by the reported latency");
     }
 
+    // 8c) 2.15 side-chain 3/4: analysis only. The audio path must not contain the reference,
+    //     a silent bus = no reference, a live bus = reference used.
+    {
+        Buf x = makePink (fs, 2.0, 91), r = makePink (fs, 2.0, 92), z (x.size(), 0.0f);
+        auto run = [&] (const Buf& ref, bool useRef, bool& active)
+        {
+            kc::CleanEngine e; e.setAmount (0.8f); e.prepare (fs, 1, false);
+            Buf y = x; active = false;
+            for (size_t p = 0; p < y.size(); p += 256)
+            {
+                const int n = (int) std::min<size_t> (256, y.size() - p);
+                float* c[1] = { y.data() + p }; const float* rr[1] = { ref.data() + p };
+                e.process (c, 1, n, -1, useRef ? rr : nullptr, useRef ? 1 : 0);
+                active = active || e.meterRefActive.load();
+            }
+            std::printf ("side chain: model has ref %d, ", (int) e.modelHasRef());
+            return y;
+        };
+        bool a0 = false, a1 = false, a2 = false;
+        Buf y0 = run (z, false, a0);
+        Buf y1 = run (z, true, a1);
+        Buf y2 = run (r, true, a2);
+        double d01 = 0, fin = 0;
+        for (size_t i = 0; i < x.size(); ++i) { d01 = std::max (d01, (double) std::abs (y0[i] - y1[i])); if (! std::isfinite (y2[i])) fin = 1; }
+        // the reference must never leak into the output: output energy stays at/below the input
+        double ex = 0, ey = 0; for (size_t i = 0; i < x.size(); ++i) { ex += x[i] * x[i]; ey += y2[i] * y2[i]; }
+        std::printf ("no bus vs silent bus max diff %.3g, silent active %d, live active %d, out/in %.1f dB\n",
+                     d01, (int) a1, (int) a2, 10 * std::log10 ((ey + 1e-20) / (ex + 1e-20)));
+        check (d01 < 1e-6 && ! a1 && a2 && fin == 0 && ey <= ex * 1.01, "side chain 3/4: silent bus = no bus, live bus used, never in the audio");
+    }
+
     std::printf ("%s (%d failures)\n", failures ? "FAILED" : "ALL PASSED", failures);
     return failures ? 1 : 0;
 }

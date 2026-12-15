@@ -2,7 +2,8 @@
 //! The audio itself is never processed here: the host plugin applies the 32 ERB
 //! gains with a zero-latency minimum-phase filter bank.
 
-use df::tract::*;
+mod dftract;
+use dftract::*;
 
 pub struct KcDfn {
     m: DfTract,
@@ -117,6 +118,25 @@ pub unsafe extern "C" fn kc_dfn_keep(st: *const KcDfn) -> f32 {
     st.as_ref().map(|s| s.keep).unwrap_or(1.0)
 }
 
+/// 2.15: does the loaded network take a side-chain reference (ref_erb / ref_spec)?
+#[no_mangle]
+pub unsafe extern "C" fn kc_dfn_has_ref(st: *const KcDfn) -> i32 {
+    st.as_ref().map(|s| s.m.has_ref as i32).unwrap_or(0)
+}
+
+/// 2.15: one hop of the 3/4 side-chain (band without the vocal, mono, 48 kHz) for the NEXT
+/// kc_dfn_process call. NULL = no reference this hop (zeros are fed, as in training).
+#[no_mangle]
+pub unsafe extern "C" fn kc_dfn_set_ref(st: *mut KcDfn, reference: *const f32) {
+    let Some(s) = st.as_mut() else { return };
+    if reference.is_null() {
+        s.m.set_ref(None);
+    } else {
+        let hop = s.m.hop_size;
+        s.m.set_ref(Some(std::slice::from_raw_parts(reference, hop)));
+    }
+}
+
 /// Diagnostics: run the stock libDF enhancement (DfTract::process) over a mono buffer.
 /// Output has the model's own latency. Returns 0 on success.
 #[no_mangle]
@@ -136,7 +156,9 @@ pub unsafe extern "C" fn kc_dfn_selftest(input: *const f32, output: *mut f32, n:
     0
 }
 
-/// 2.10: original DeepFilterNet3 LL weights (best measured on raw stage mics, same as 2.7).
+/// 2.15: "BE 0.7" = 70 % B (free data + side-chain 3/4) + 30 % E, the network used in the
+/// blind listening rounds of 14.12. Encoder has extra inputs ref_erb / ref_spec.
 fn kc_params() -> DfParams {
-    DfParams::default()
+    DfParams::from_bytes(include_bytes!("../models/DeepFilterNet3_ll_kolektyw_BE_70B_30E.tar.gz"))
+        .expect("Could not load the Kolektyw BE model")
 }

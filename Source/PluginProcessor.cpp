@@ -4,7 +4,9 @@
 KolektywCleanProcessor::KolektywCleanProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
-                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
+                          // 2.15: 3/4 = band without the vocal (analysis only, optional)
+                          .withInput  ("Sidechain 3/4", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "STATE", kc::params::createLayout())
 {
     amountParam  = apvts.getRawParameterValue (kc::params::amount);
@@ -20,7 +22,13 @@ bool KolektywCleanProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
 {
     const auto& out = layouts.getMainOutputChannelSet();
     if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo()) return false;
-    return layouts.getMainInputChannelSet() == out;
+    if (layouts.getMainInputChannelSet() != out) return false;
+    if (layouts.inputBuses.size() > 1)
+    {
+        const auto sc = layouts.getChannelSet (true, 1);
+        if (! sc.isDisabled() && sc != juce::AudioChannelSet::mono() && sc != juce::AudioChannelSet::stereo()) return false;
+    }
+    return true;
 }
 
 void KolektywCleanProcessor::prepareToPlay (double sampleRate, int)
@@ -32,7 +40,7 @@ void KolektywCleanProcessor::prepareToPlay (double sampleRate, int)
     engine.setBrutal (brutalParam->load() > 0.5f);
     engine.setLookaheadMs ((int) std::lround (lookParam->load()));
     engine.setStyle ((int) std::lround (styleParam->load()));
-    engine.prepare (sampleRate, juce::jmax (1, getTotalNumOutputChannels()), ! isNonRealtime());
+    engine.prepare (sampleRate, juce::jmax (1, getMainBusNumOutputChannels()), ! isNonRealtime());
     setLatencySamples (engine.latencySamples());
 }
 
@@ -41,8 +49,22 @@ void KolektywCleanProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     juce::ScopedNoDenormals noDenormals;
     const auto t0 = juce::Time::getHighResolutionTicks();
 
-    const int numIn = getTotalNumInputChannels(), numOut = getTotalNumOutputChannels();
-    for (int c = numIn; c < numOut; ++c) buffer.clear (c, 0, buffer.getNumSamples());
+    const int numOut = getMainBusNumOutputChannels();
+    const int numMainIn = getMainBusNumInputChannels();
+    for (int c = numMainIn; c < numOut; ++c) buffer.clear (c, 0, buffer.getNumSamples());
+
+    // 2.15: side-chain 3/4 (second input bus), read before anything is written
+    const float* refPtrs[2] = { nullptr, nullptr };
+    int refCh = 0;
+    if (getBusCount (true) > 1)
+    {
+        if (auto* b = getBus (true, 1); b != nullptr && b->isEnabled())
+        {
+            const auto scBuf = getBusBuffer (buffer, true, 1);
+            refCh = juce::jmin (2, scBuf.getNumChannels());
+            for (int c = 0; c < refCh; ++c) refPtrs[c] = scBuf.getReadPointer (c);
+        }
+    }
 
     const bool bypassed = bypassParam != nullptr && bypassParam->get();
     engine.setAmount (bypassed ? 0.0f : amountParam->load() * 0.01f);
@@ -52,7 +74,7 @@ void KolektywCleanProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     engine.setLookaheadMs ((int) std::lround (lookParam->load()));
     engine.setStyle ((int) std::lround (styleParam->load()));
     if (engine.latencySamples() != getLatencySamples()) setLatencySamples (engine.latencySamples());
-    engine.process (buffer.getArrayOfWritePointers(), numOut, buffer.getNumSamples());
+    engine.process (buffer.getArrayOfWritePointers(), numOut, buffer.getNumSamples(), -1, refPtrs, refCh);
 
     lastProcessMs.store (juce::Time::getMillisecondCounter(), std::memory_order_relaxed);
     const double secs = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0);
@@ -70,8 +92,9 @@ void KolektywCleanProcessor::processBlockBypassed (juce::AudioBuffer<float>& buf
 {
     // host bypass: glide the reduction to 0 dB (click-free), keep the engine running
     juce::ScopedNoDenormals noDenormals;
-    const int numIn = getTotalNumInputChannels(), numOut = getTotalNumOutputChannels();
-    for (int c = numIn; c < numOut; ++c) buffer.clear (c, 0, buffer.getNumSamples());
+    const int numOut = getMainBusNumOutputChannels();
+    const int numMainIn = getMainBusNumInputChannels();
+    for (int c = numMainIn; c < numOut; ++c) buffer.clear (c, 0, buffer.getNumSamples());
     engine.setAmount (0.0f);
     engine.process (buffer.getArrayOfWritePointers(), numOut, buffer.getNumSamples());
 }

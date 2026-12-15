@@ -9,7 +9,12 @@ description = "Kolektyw Clean: DeepFilterNet3 (low-latency) side-chain mask extr
 crate-type = ["staticlib"]
 
 [dependencies]
-deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet", rev = "7b14b89", default-features = false, features = ["tract", "default-model-ll"] }
+deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet", rev = "7b14b89", default-features = false, features = ["tract"] }
+anyhow = "1.0"
+flate2 = "1.0.24"
+tar = "0.4.38"
+rust-ini = "0.21"
+log = "0.4"
 ndarray = "0.15"
 
 # Pin tract to the version DeepFilterNet rev 7b14b89 was built with (newer tract breaks its API)
