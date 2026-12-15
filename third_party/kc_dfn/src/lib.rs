@@ -134,6 +134,16 @@ pub unsafe extern "C" fn kc_dfn_keep(st: *const KcDfn) -> f32 {
     st.as_ref().map(|s| s.keep).unwrap_or(1.0)
 }
 
+/// Diagnostics/tuning: stage thresholds (local SNR dB). Below min_db -> zero mask, above max_erb -> no
+/// processing, above max_df -> deep-filter stage skipped. Big values (-100/100/100) = always the full network.
+#[no_mangle]
+pub unsafe extern "C" fn kc_dfn_set_thresholds(st: *mut KcDfn, min_db: f32, max_erb: f32, max_df: f32) {
+    let Some(s) = st.as_mut() else { return };
+    s.m.min_db_thresh = min_db;
+    s.m.max_db_erb_thresh = max_erb;
+    s.m.max_db_df_thresh = max_df;
+}
+
 /// 2.15: does the loaded network take a side-chain reference (ref_erb / ref_spec)?
 #[no_mangle]
 pub unsafe extern "C" fn kc_dfn_has_ref(st: *const KcDfn) -> i32 {

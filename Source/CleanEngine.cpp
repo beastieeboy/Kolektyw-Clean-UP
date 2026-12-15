@@ -92,7 +92,7 @@ void CleanEngine::prepare (double sampleRate, int maxChannels, bool realtimeWork
     clampEnv.assign ((size_t) maxCh, 0.0f); clampGain.assign ((size_t) maxCh, 1.0f);
     lookBuf.assign ((size_t) maxCh, std::vector<float> ((size_t) std::lround (maxLookMs * fs * 0.001) + 2, 0.0f));
     lookUsed = -1; lookLen = 0; lookPos = 0;
-    agcPow = 0.00398; refAgcPow = 0.0079;
+    agcPow = 0.01; refAgcPow = 0.0025; agcFresh = refAgcFresh = true;
     envRel  = (float) std::exp (-1.0 / (0.020 * fs));
     gainRel = (float) (1.0 - std::exp (-1.0 / (0.005 * fs)));
     dN = std::clamp (firLen * 4, 4096, designN);
@@ -542,6 +542,7 @@ void CleanEngine::applyStyle (float a, const float* g, const float* fine) noexce
     }
     meterAvgDb.store (avg / numBands, std::memory_order_relaxed);
     meterVad.store (0.0f, std::memory_order_relaxed);
+    if (dbgCurveOut != nullptr) std::copy (smFineDb.begin(), smFineDb.end(), dbgCurveOut);
 }
 
 void CleanEngine::updateOctaveRanges() noexcept
@@ -566,10 +567,15 @@ void CleanEngine::onFrameComplete() noexcept
         double e = 0.0;
         for (float v : scBuf) e += (double) v * v;
         e /= (double) frameSize;
-        if (e > 3.2e-8)                                    // above ~ -75 dBFS
-            agcPow += 0.005 * (e - agcPow);
-        const double target = 0.00398;                     // -24 dBFS RMS (centre of the training range)
-        const float gn = (float) std::clamp (std::sqrt (target / std::max (agcPow, 1e-12)), 1.0, 31.6);   // 0..+30 dB, never attenuate
+        // 2.17 (RC 15.12: same Gladki path at raw level = 0.60 rustle, scaled to -20 dBFS = 0.27):
+        // target -20 dBFS, 0..+40 dB, ~1 s, first active frame snaps (no 2 s warm-up), frozen < -70 dBFS.
+        if (e > 1.0e-7)
+        {
+            if (agcFresh) { agcPow = e; agcFresh = false; }
+            else agcPow += 0.01 * (e - agcPow);
+        }
+        const double target = 0.01;                        // -20 dBFS RMS
+        const float gn = (float) std::clamp (std::sqrt (target / std::max (agcPow, 1e-12)), 1.0, 100.0);
         for (float& v : scBuf) v *= gn;
     }
     // 3/4 has its own level normalisation: in training the reference was set to -30..-12 dBFS RMS
@@ -582,8 +588,12 @@ void CleanEngine::onFrameComplete() noexcept
         for (float v : refBuf) e += (double) v * v;
         e /= (double) frameSize;
         useRef = e > std::pow (10.0, refOnDb / 10.0);
-        if (e > 3.2e-8) refAgcPow += 0.005 * (e - refAgcPow);
-        const float gr = (float) std::clamp (std::sqrt (0.0079 / std::max (refAgcPow, 1e-12)), 0.1, 31.6);
+        if (e > 1.0e-7)
+        {
+            if (refAgcFresh) { refAgcPow = e; refAgcFresh = false; }
+            else refAgcPow += 0.01 * (e - refAgcPow);
+        }
+        const float gr = (float) std::clamp (std::sqrt (0.0025 / std::max (refAgcPow, 1e-12)), 0.1, 100.0);   // -26 dBFS as in eval
         for (float& v : refBuf) v *= gr;
     }
     meterRefActive.store (useRef, std::memory_order_relaxed);

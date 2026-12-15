@@ -16,6 +16,7 @@ size_t kc_dfn_fine_gains (const KcDfn*, float* out, size_t max);
 int32_t kc_dfn_has_ref (const KcDfn*);
 void   kc_dfn_set_ref (KcDfn*, const float* reference); /* NULL = no reference this hop */
 size_t kc_dfn_last_error (char* out, size_t max);
+void   kc_dfn_set_thresholds (KcDfn*, float min_db, float max_erb, float max_df);
 int32_t kc_dfn_selftest (const float* in, float* out, size_t n);
 #ifdef __cplusplus
 }

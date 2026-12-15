@@ -27,3 +27,4 @@ int kc_stub_ref_frames = 0, kc_stub_null_frames = 0;
 extern "C" int32_t kc_dfn_has_ref (const KcDfn*) { return 1; }
 extern "C" void kc_dfn_set_ref (KcDfn*, const float* r) { if (r) ++kc_stub_ref_frames; else ++kc_stub_null_frames; }
 extern "C" size_t kc_dfn_last_error (char* out, size_t max) { if (max) out[0] = 0; return 0; }
+extern "C" void kc_dfn_set_thresholds (KcDfn*, float, float, float) {}
