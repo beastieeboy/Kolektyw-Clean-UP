@@ -324,6 +324,7 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
         if (style == 1) { stOpenK = k (10.0f); stCloseK = k (60.0f); stExp = 0.75f; octaveFraction = 3.0f; }
         else if (style == 2) { stOpenK = k (40.0f); stCloseK = k (10.0f); stExp = 0.7f; octaveFraction = 0.0f; }
         else octaveFraction = 0.0f;
+        styleJustSet = true;
     }
     if (fromNetwork && fine != nullptr)
         for (int b = 0; b < numBands; ++b) lastGains[(size_t) b] = g[b];
@@ -469,6 +470,18 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
 void CleanEngine::applyStyle (float a, const float* g, const float* fine) noexcept
 {
     const float attenDb = amountToDb (a);
+    if (closeLoMs != closeLoUsed || closeHiMs != closeHiUsed || styleJustSet)
+    {
+        styleJustSet = false; closeLoUsed = closeLoMs; closeHiUsed = closeHiMs;
+        for (int k = 0; k < fineBins; ++k)
+        {
+            if (closeLoMs <= 0.0f || closeHiMs <= 0.0f) { stCloseBin[(size_t) k] = stCloseK; continue; }
+            const double f = std::max (100.0, k * 50.0);
+            const double t = std::clamp (std::log (f / 100.0) / std::log (80.0), 0.0, 1.0);
+            const double ms = closeLoMs * std::pow ((double) closeHiMs / closeLoMs, t);
+            stCloseBin[(size_t) k] = (float) (1.0 - std::exp (-10.0 / ms));
+        }
+    }
     std::array<float, fineBins> m {};
     for (int k = 0; k < fineBins; ++k) m[(size_t) k] = fine[k];
     if (octaveFraction > 0.0f)
@@ -489,7 +502,7 @@ void CleanEngine::applyStyle (float a, const float* g, const float* fine) noexce
             tgtK = std::clamp (20.0f * std::log10 (std::max (std::pow (m[(size_t) k], stExp), 1e-6f)), -attenDb, 0.0f);
         float& sk = smFineDb[(size_t) k];
         const float d = tgtK - sk;
-        sk += (d > 0.0f ? stOpenK : stCloseK) * d;
+        sk += (d > 0.0f ? stOpenK : stCloseBin[(size_t) k]) * d;
         if (std::abs (d) < 0.05f) sk = tgtK;
     }
     // bands follow the same law (meter + band curve above the fine grid)

@@ -138,6 +138,9 @@ private:
     std::atomic<int> styleTarget { 0 };
     int styleUsed = -1;
     float stOpenK = 0.63f, stCloseK = 0.08f, stExp = 0.8f;
+    std::array<float, fineBins> stCloseBin {};
+    float closeLoUsed = -1.0f, closeHiUsed = -1.0f;
+    bool styleJustSet = true;
     void applyStyle (float a, const float* g, const float* fine) noexcept;
     int lookUsed = 0, lookLen = 0, lookPos = 0;
     std::vector<std::vector<float>> lookBuf;   // per channel ring, max 3 ms
@@ -148,7 +151,10 @@ public:
     // 2.13: fractional-octave smoothing of the per-bin mask (0 = off, 3 = 1/3 octave)
     float octaveFraction = 0.0f;
     bool analysisAgc = true;
-    float lowKeepHz = 120.0f, lowFadeHz = 200.0f;   // 2.15: no cut below 120 Hz, fade to 200 Hz               // 2.15: level-normalise the side chain before the network
+    float lowKeepHz = 120.0f, lowFadeHz = 200.0f;
+    // 2.15: frequency-dependent close (release) like DeFeedback: fast in the lows, slower up top.
+    // closeLoMs at <= 100 Hz, closeHiMs at >= 8 kHz, log-frequency in between. <= 0 = one time for all.
+    float closeLoMs = 0.0f, closeHiMs = 0.0f;   // 2.15: no cut below 120 Hz, fade to 200 Hz               // 2.15: level-normalise the side chain before the network
     double agcPow = 0.00398;
 private:
     std::array<int, fineBins> octLo {}, octHi {};
