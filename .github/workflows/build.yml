@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   macos:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -20,20 +20,19 @@ jobs:
             third_party/kc_dfn/target
           key: cargo-${{ hashFiles('third_party/kc_dfn/Cargo.toml', 'third_party/kc_dfn/src/**') }}
           restore-keys: cargo-
-      - name: Build DeepFilterNet3 bridge (Rust, universal)
+      - name: Build DeepFilterNet3 bridge (Rust, arm64)
         env:
           MACOSX_DEPLOYMENT_TARGET: "11.0"
         run: |
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          rustup target add aarch64-apple-darwin
           cd third_party/kc_dfn
           cargo build --release --target aarch64-apple-darwin
-          cargo build --release --target x86_64-apple-darwin
           mkdir -p ../../dfnlib
-          lipo -create target/aarch64-apple-darwin/release/libkc_dfn.a target/x86_64-apple-darwin/release/libkc_dfn.a -output ../../dfnlib/libkc_dfn.a
+          cp target/aarch64-apple-darwin/release/libkc_dfn.a ../../dfnlib/libkc_dfn.a
           lipo -info ../../dfnlib/libkc_dfn.a
           ls -lh ../../dfnlib/libkc_dfn.a
       - name: Configure
-        run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DKC_BUILD_TESTS=ON -DKC_DFN_LIB="$PWD/dfnlib/libkc_dfn.a"
+        run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES=arm64 -DKC_BUILD_TESTS=ON -DKC_DFN_LIB="$PWD/dfnlib/libkc_dfn.a"
       - name: Build
         run: cmake --build build --config Release --target KolektywClean_VST3 EngineTests -- -quiet
       - name: Engine tests
