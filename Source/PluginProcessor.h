@@ -46,6 +46,7 @@ private:
     std::atomic<float>* fftParam = nullptr;
     std::atomic<float>* releaseParam = nullptr;
     std::atomic<float>* brutalParam = nullptr;
+    std::atomic<float>* lowParam = nullptr;
     std::atomic<float>* lookParam = nullptr;
     std::atomic<float>* styleParam = nullptr;
     double fs = 48000.0;

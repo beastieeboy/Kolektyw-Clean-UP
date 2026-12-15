@@ -41,6 +41,7 @@ private:
     juce::ToggleButton bypass { "BYPASS" };
     juce::ToggleButton fftBtn { "FFT" };
     juce::ToggleButton brutalBtn { "BRUTAL" };
+    juce::ToggleButton lowBtn { "LOW 120" };
     juce::ComboBox lookBox, styleBox;
     juce::Label lookLbl;
     juce::Slider releaseSl;
@@ -50,6 +51,7 @@ private:
     juce::AudioProcessorValueTreeState::ButtonAttachment fftAtt;
     juce::AudioProcessorValueTreeState::SliderAttachment releaseAtt;
     juce::AudioProcessorValueTreeState::ButtonAttachment brutalAtt;
+    juce::AudioProcessorValueTreeState::ButtonAttachment lowAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> lookAtt, styleAtt;
     float avgShown = 0.0f, vadShown = 0.0f, cpuShown = 0.0f, glow = 0.0f;
 

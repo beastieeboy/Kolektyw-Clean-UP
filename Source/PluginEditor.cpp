@@ -111,7 +111,8 @@ KolektywCleanEditor::KolektywCleanEditor (KolektywCleanProcessor& p)
       bypassAtt (p.apvts, params::bypass, bypass),
       fftAtt (p.apvts, params::fft, fftBtn),
       releaseAtt (p.apvts, params::release, releaseSl),
-      brutalAtt (p.apvts, params::brutal, brutalBtn)
+      brutalAtt (p.apvts, params::brutal, brutalBtn),
+      lowAtt (p.apvts, params::lowkeep, lowBtn)
 {
     setLookAndFeel (&lnf);
     amount.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
@@ -133,6 +134,8 @@ KolektywCleanEditor::KolektywCleanEditor (KolektywCleanProcessor& p)
     addAndMakeVisible (releaseSl);
     brutalBtn.setTooltip ("BRUTAL: knob goes to -40 dB and doubtful bins are cut harder (more bleed removed, some voice loss)");
     addAndMakeVisible (brutalBtn);
+    lowBtn.setTooltip ("LOW 120: no cut below 120 Hz (fade-in to 200 Hz). Off = full band like DeFeedback.");
+    addAndMakeVisible (lowBtn);
     lookBox.addItemList ({ "0 ms", "1 ms", "2 ms", "3 ms" }, 1);
     lookBox.setTooltip ("LOOKAHEAD: delays the audio 0-3 ms so the cut lands earlier on snare hits and word starts (adds that much latency)");
     addAndMakeVisible (lookBox);
@@ -226,9 +229,10 @@ void KolektywCleanEditor::resized()
     bypass.setBounds (18, 284, 60, 28);
     fftBtn.setBounds (83, 284, 60, 28);
     brutalBtn.setBounds (148, 284, 60, 28);
-    lookLbl.setBounds (226, 284, 90, 28);
-    lookBox.setBounds (320, 284, 80, 28);
-    styleBox.setBounds (410, 284, 130, 28);
+    lookLbl.setBounds (214, 284, 84, 28);
+    lookBox.setBounds (298, 284, 66, 28);
+    styleBox.setBounds (370, 284, 104, 28);
+    lowBtn.setBounds (480, 284, 72, 28);
     releaseSl.setBounds (96, 328, getWidth() - 114, 22);
     display.setBounds (226, 62, getWidth() - 244, 200);
 }
