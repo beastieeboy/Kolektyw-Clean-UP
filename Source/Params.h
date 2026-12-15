@@ -9,6 +9,7 @@ namespace kc::params
     inline constexpr const char* release = "release";
     inline constexpr const char* brutal  = "brutal";
     inline constexpr const char* lowkeep = "lowkeep";
+    inline constexpr const char* toptame = "toptame";
     inline constexpr const char* look    = "lookahead";
     inline constexpr const char* style   = "style";
 
@@ -24,6 +25,7 @@ namespace kc::params
         l.add (std::make_unique<AudioParameterBool> (ParameterID { fft, 1 }, "FFT (fine bands)", true));
         l.add (std::make_unique<AudioParameterBool> (ParameterID { brutal, 1 }, "Brutal (-40 dB, harder cut)", false));
         l.add (std::make_unique<AudioParameterBool> (ParameterID { lowkeep, 1 }, "Low 120 (no cut below 120 Hz)", true));
+        l.add (std::make_unique<AudioParameterBool> (ParameterID { toptame, 1 }, "Top calm (7-12 kHz rustle)", true));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { style, 1 }, "Style",
                    StringArray { "Klasyczny", "Gladki", "Spokojny" }, 1));
         l.add (std::make_unique<AudioParameterChoice> (ParameterID { look, 1 }, "Lookahead",

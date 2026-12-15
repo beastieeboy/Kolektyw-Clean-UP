@@ -498,6 +498,25 @@ void CleanEngine::applyStyle (float a, const float* g, const float* fine) noexce
             m[(size_t) k] = (float) ((octPre[(size_t) hi + 1] - octPre[(size_t) lo]) / (hi - lo + 1));
         }
     }
+    // 2.16 TOP TAME (G. 15.12: "piaseczek" 7-12 kHz): above ~6 kHz the network only has a few wide
+    // ERB bands whose gain flutters frame to frame on cymbals = grainy rustle. (1) The top may not be
+    // more open than the voice core 2-5 kHz unless the network is sure (sibilants, m > 0.7);
+    // (2) the top mask is smoothed in time (~15 ms both ways) to stop the flutter.
+    if (topTame)
+    {
+        double core = 0.0; int nc = 0;
+        for (int k = 40; k <= 100; ++k) { core += m[(size_t) k]; ++nc; }
+        const float cap = (float) std::sqrt (std::max (0.0, core / std::max (1, nc)));
+        for (int k = 100; k < fineBins; ++k)
+        {
+            const float w = std::clamp ((k * 50.0f - 5000.0f) / 2000.0f, 0.0f, 1.0f);   // 5 -> 7 kHz fade-in
+            float v = m[(size_t) k];
+            if (v < 0.7f) v = std::min (v, cap);
+            float& ts = topSm[(size_t) k];
+            ts += 0.5f * (v - ts);                                                        // ~15 ms at 10 ms frames
+            m[(size_t) k] = m[(size_t) k] + w * (ts - m[(size_t) k]);
+        }
+    }
     for (int k = 0; k < fineBins; ++k)
     {
         float tgtK = 0.0f;

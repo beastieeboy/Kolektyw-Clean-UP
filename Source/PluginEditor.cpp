@@ -112,7 +112,8 @@ KolektywCleanEditor::KolektywCleanEditor (KolektywCleanProcessor& p)
       fftAtt (p.apvts, params::fft, fftBtn),
       releaseAtt (p.apvts, params::release, releaseSl),
       brutalAtt (p.apvts, params::brutal, brutalBtn),
-      lowAtt (p.apvts, params::lowkeep, lowBtn)
+      lowAtt (p.apvts, params::lowkeep, lowBtn),
+      topAtt (p.apvts, params::toptame, topBtn)
 {
     setLookAndFeel (&lnf);
     amount.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
@@ -136,6 +137,8 @@ KolektywCleanEditor::KolektywCleanEditor (KolektywCleanProcessor& p)
     addAndMakeVisible (brutalBtn);
     lowBtn.setTooltip ("LOW 120: no cut below 120 Hz (fade-in to 200 Hz). Off = full band like DeFeedback.");
     addAndMakeVisible (lowBtn);
+    topBtn.setTooltip ("TOP CALM: 7-12 kHz follows the voice and is smoothed in time (less cymbal rustle). Off = 2.15.1.");
+    addAndMakeVisible (topBtn);
     lookBox.addItemList ({ "0 ms", "1 ms", "2 ms", "3 ms" }, 1);
     lookBox.setTooltip ("LOOKAHEAD: delays the audio 0-3 ms so the cut lands earlier on snare hits and word starts (adds that much latency)");
     addAndMakeVisible (lookBox);
@@ -233,7 +236,8 @@ void KolektywCleanEditor::resized()
     lookBox.setBounds (298, 284, 66, 28);
     styleBox.setBounds (370, 284, 104, 28);
     lowBtn.setBounds (480, 284, 72, 28);
-    releaseSl.setBounds (96, 328, getWidth() - 114, 22);
+    releaseSl.setBounds (96, 328, getWidth() - 200, 22);
+    topBtn.setBounds (getWidth() - 96, 322, 88, 28);
     display.setBounds (226, 62, getWidth() - 244, 200);
 }
 
