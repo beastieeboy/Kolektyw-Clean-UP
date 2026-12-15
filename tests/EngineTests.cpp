@@ -109,6 +109,7 @@ int main (int argc, char** argv)
     {
         KcDfn* d = kc_dfn_create();
         std::printf ("dfn create: %s, hop %d, bands %d\n", d ? "ok" : "NULL", d ? (int) kc_dfn_hop (d) : 0, d ? (int) kc_dfn_num_bands (d) : 0);
+        if (! d) { char err[4000]; kc_dfn_last_error (err, sizeof (err)); std::printf ("dfn error: %s\n", err); }
         if (d)
         {
             const char* names[] = { "pink -30", "voice -20 + pink -30", "white -40", "silence" };

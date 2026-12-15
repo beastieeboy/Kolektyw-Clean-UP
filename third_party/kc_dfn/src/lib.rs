@@ -31,8 +31,24 @@ pub extern "C" fn kc_dfn_create() -> *mut KcDfn {
             let hop = m.hop_size;
             Box::into_raw(Box::new(KcDfn { m, ana, noisy: vec![df::Complex32::default(); n], scratch: vec![0.0; hop], fine: vec![1.0; n], keep: 1.0 }))
         }
-        Err(_) => std::ptr::null_mut(),
+        Err(e) => {
+            if let Ok(mut g) = LAST_ERR.lock() { *g = format!("{:?}\0", e); }
+            std::ptr::null_mut()
+        }
     }
+}
+
+static LAST_ERR: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// Diagnostics: text of the last kc_dfn_create error (NUL-terminated, copied into out).
+#[no_mangle]
+pub unsafe extern "C" fn kc_dfn_last_error(out: *mut u8, max: usize) -> usize {
+    let Ok(g) = LAST_ERR.lock() else { return 0 };
+    let b = g.as_bytes();
+    let n = b.len().min(max.saturating_sub(1));
+    std::ptr::copy_nonoverlapping(b.as_ptr(), out, n);
+    *out.add(n) = 0;
+    n
 }
 
 #[no_mangle]
