@@ -162,6 +162,7 @@ public:
     // closeLoMs at <= 100 Hz, closeHiMs at >= 8 kHz, log-frequency in between. <= 0 = one time for all.
     float closeLoMs = 0.0f, closeHiMs = 0.0f;   // 15.12 eval: 40->200 made us SLOWER than DeFeedback (network adds 100-200 ms) -> one 60 ms close until shorter mid/top times are judged
     double agcPow = 0.00398, refAgcPow = 0.0079;
+    float redesignDb = 0.5f;   // 2.17: redesign the FIR only when some bin moved >= this (was 0.1 dB: every frame)
     bool topTame = true;   // 2.16: calm 7-12 kHz rustle (cap by voice core 2-5 kHz + time smoothing)
     std::array<float, fineBins> topSm {};
 private:

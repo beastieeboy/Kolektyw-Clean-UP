@@ -456,7 +456,7 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
         }
     const bool modeChanged = fineDesign != fftUsed || styleChanged;
     fftUsed = fineDesign;
-    if (maxD < 0.1f && ! modeChanged && ! (allZero && ! identityTo)) return;   // nothing audible changed: keep the filter
+    if (maxD < redesignDb && ! modeChanged && ! (allZero && ! identityTo)) return;   // nothing audible changed: keep the filter
     designedDb = smDb;
     designedFineDb = smFineDb;
 
