@@ -271,6 +271,10 @@ bool CleanEngine::designFir (const float* bandDb, const float* fineDb, float* h)
             const double w = std::clamp ((fineMaxHz - f) / fineBlendHz, 0.0, 1.0);
             v = w * vf + (1.0 - w) * v;
         }
+        // 2.15: leave the low end alone (kick/bass bleed sits on the body of the voice; cutting
+        // there tears the voice and wobbles). 0 dB below lowKeepHz, smooth fade-in up to lowFadeHz.
+        if (lowKeepHz > 0.0f && f < lowFadeHz)
+            v *= std::clamp ((f - lowKeepHz) / (lowFadeHz - lowKeepHz), 0.0, 1.0);
         re[k] = (float) (v * ln10over20);
         im[k] = 0.0f;
         if (k > 0 && k < N / 2) { re[N - k] = re[k]; im[N - k] = 0.0f; }

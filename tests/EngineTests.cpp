@@ -257,7 +257,7 @@ int main (int argc, char** argv)
 
     // 5) Mapping accuracy: smooth random masks and single open bands (vocal harmonics)
     {
-        kc::CleanEngine e; e.prepare (fs, 1, false);
+        kc::CleanEngine e; e.lowKeepHz = 0.0f; e.prepare (fs, 1, false);   // mapping accuracy measured without the 2.15 low-end keep
         std::printf ("FIR length %d taps\n", e.firLength());
         std::mt19937 rng (7); std::uniform_real_distribution<float> u (0, 1);
         for (float amt : { 1.0f, 0.5f, 0.25f })
@@ -326,13 +326,24 @@ int main (int argc, char** argv)
 
     // 8) Anti-phase background (L = -R) must be reduced like any background
     {
-        kc::CleanEngine e; e.setAmount (1.0f); e.prepare (fs, 2, false);
+        kc::CleanEngine e; e.setAmount (1.0f); e.lowKeepHz = 0.0f; e.prepare (fs, 2, false);
         Buf l = makePink (fs, 6.0, 31); scaleTo (l, -30); Buf r = l; for (auto& v : r) v = -v;
         Buf li = l;
         for (size_t p = 0; p < l.size(); p += 128) { float* c[2] = { l.data() + p, r.data() + p }; e.process (c, 2, 128); }
         const double red = rmsDb (li, 2 * fs, li.size()) - rmsDb (l, 2 * fs, l.size());
         std::printf ("anti-phase noise reduction @100%%: %.1f dB\n", red);
         check (red > 0.8 * kc::CleanEngine::maxAttenDb, "anti-phase background reduced");
+    }
+
+    // 8a) 2.15 low-end keep: nothing below 120 Hz is cut, the band above still is
+    {
+        kc::CleanEngine e; e.prepare (fs, 1, false);
+        float g[kc::CleanEngine::numBands]; for (auto& v : g) v = 0.0f;
+        std::vector<double> f, t, r; e.debugTargetAndRealised (g, 1.0f, f, t, r);
+        double worstLo = 0; for (size_t i = 0; i < f.size(); ++i) if (f[i] < 90) worstLo = std::min (worstLo, r[i]);
+        double at1k = 0; for (size_t i = 0; i < f.size(); ++i) if (f[i] > 900 && f[i] < 1100) at1k = r[i];
+        std::printf ("low keep: worst below 90 Hz %.1f dB, at 1 kHz %.1f dB\n", worstLo, at1k);
+        check (worstLo > -3.0 && at1k < -15.0, "low end below 120 Hz left alone, mids still cut");
     }
 
     // 8b) Lookahead: at amount 0 the output is the input delayed by exactly the reported latency
