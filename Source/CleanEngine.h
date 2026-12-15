@@ -160,7 +160,7 @@ public:
     float lowKeepHz = 120.0f, lowFadeHz = 200.0f;
     // 2.15: frequency-dependent close (release) like DeFeedback: fast in the lows, slower up top.
     // closeLoMs at <= 100 Hz, closeHiMs at >= 8 kHz, log-frequency in between. <= 0 = one time for all.
-    float closeLoMs = 40.0f, closeHiMs = 200.0f;   // DeFeedback-like: 40 ms in the lows -> 200 ms up top
+    float closeLoMs = 0.0f, closeHiMs = 0.0f;   // 15.12 eval: 40->200 made us SLOWER than DeFeedback (network adds 100-200 ms) -> one 60 ms close until shorter mid/top times are judged
     double agcPow = 0.00398, refAgcPow = 0.0079;
 private:
     std::array<int, fineBins> octLo {}, octHi {};
