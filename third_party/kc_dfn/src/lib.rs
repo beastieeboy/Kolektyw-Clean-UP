@@ -12,6 +12,7 @@ pub struct KcDfn {
     scratch: Vec<f32>,
     fine: Vec<f32>,  // per-bin gain |enh|/|noisy| (50 Hz bins), last frame
     keep: f32,   // fraction of 200..5000 Hz energy the network keeps in the last frame
+    dead: bool,  // 2.18: a panic happened inside the network -> stay in pass-through, never touch it again
 }
 
 /// Full DeepFilterNet3 (ERB mask + deep-filter stage) runs on the side chain.
@@ -19,6 +20,14 @@ pub struct KcDfn {
 /// so the deep-filter stage (which does most of the work below 4.8 kHz) is captured too.
 #[no_mangle]
 pub extern "C" fn kc_dfn_create() -> *mut KcDfn {
+    // 2.18: a panic must never cross the C boundary (that aborts the whole DAW)
+    match std::panic::catch_unwind(create_impl) {
+        Ok(p) => p,
+        Err(_) => { if let Ok(mut g) = LAST_ERR.lock() { *g = "panic while loading the model\0".into(); } std::ptr::null_mut() }
+    }
+}
+
+fn create_impl() -> *mut KcDfn {
     // lsnr range of the model is [-15, 35]: never force a zero mask, always run both stages
     // unless the frame is clean (> 35 dB); the deep-filter stage is skipped above 12 dB (CPU).
     let rp = RuntimeParams::default_with_ch(1)
@@ -29,7 +38,7 @@ pub extern "C" fn kc_dfn_create() -> *mut KcDfn {
             let ana = df::DFState::new(m.sr, m.fft_size, m.hop_size, m.nb_erb, m.min_nb_erb_freqs);
             let n = m.n_freqs;
             let hop = m.hop_size;
-            Box::into_raw(Box::new(KcDfn { m, ana, noisy: vec![df::Complex32::default(); n], scratch: vec![0.0; hop], fine: vec![1.0; n], keep: 1.0 }))
+            Box::into_raw(Box::new(KcDfn { m, ana, noisy: vec![df::Complex32::default(); n], scratch: vec![0.0; hop], fine: vec![1.0; n], keep: 1.0, dead: false }))
         }
         Err(e) => {
             if let Ok(mut g) = LAST_ERR.lock() { *g = format!("{:?}\0", e); }
@@ -83,6 +92,30 @@ pub unsafe extern "C" fn kc_dfn_band_widths(st: *const KcDfn, out: *mut u32) -> 
 #[no_mangle]
 pub unsafe extern "C" fn kc_dfn_process(st: *mut KcDfn, input: *const f32, gains: *mut f32) -> f32 {
     let Some(s) = st.as_mut() else { return 0.0 };
+    let nb = s.m.nb_erb;
+    if s.dead { std::slice::from_raw_parts_mut(gains, nb).iter_mut().for_each(|o| *o = 1.0); s.keep = 1.0; return 40.0; }
+    let sp = s as *mut KcDfn as usize;
+    let r = std::panic::catch_unwind(move || process_impl(&mut *(sp as *mut KcDfn), input, gains));
+    match r {
+        Ok(l) => l,
+        Err(_) => {
+            s.dead = true;
+            if let Ok(mut g) = LAST_ERR.lock() { *g = "panic inside the network (pass-through)\0".into(); }
+            std::slice::from_raw_parts_mut(gains, nb).iter_mut().for_each(|o| *o = 1.0);
+            s.fine.iter_mut().for_each(|f| *f = 1.0);
+            s.keep = 1.0;
+            40.0
+        }
+    }
+}
+
+/// 2.18: 1 = network healthy, 0 = it panicked (plugin passes audio through and shows MODEL ERROR).
+#[no_mangle]
+pub unsafe extern "C" fn kc_dfn_ok(st: *const KcDfn) -> i32 {
+    st.as_ref().map(|s| (!s.dead) as i32).unwrap_or(0)
+}
+
+unsafe fn process_impl(s: &mut KcDfn, input: *const f32, gains: *mut f32) -> f32 {
     let hop = s.m.hop_size;
     let nb = s.m.nb_erb;
     let inp = std::slice::from_raw_parts(input, hop);
@@ -155,11 +188,13 @@ pub unsafe extern "C" fn kc_dfn_has_ref(st: *const KcDfn) -> i32 {
 #[no_mangle]
 pub unsafe extern "C" fn kc_dfn_set_ref(st: *mut KcDfn, reference: *const f32) {
     let Some(s) = st.as_mut() else { return };
-    if reference.is_null() {
-        s.m.set_ref(None);
-    } else {
-        let hop = s.m.hop_size;
-        s.m.set_ref(Some(std::slice::from_raw_parts(reference, hop)));
+    if s.dead { return; }
+    let hop = s.m.hop_size;
+    let r = if reference.is_null() { None } else { Some(std::slice::from_raw_parts(reference, hop)) };
+    let sp = s as *mut KcDfn as usize;
+    if std::panic::catch_unwind(move || (&mut *(sp as *mut KcDfn)).m.set_ref(r)).is_err() {
+        s.dead = true;
+        if let Ok(mut g) = LAST_ERR.lock() { *g = "panic in the 3/4 reference (pass-through)\0".into(); }
     }
 }
 

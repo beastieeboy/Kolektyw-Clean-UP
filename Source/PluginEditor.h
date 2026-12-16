@@ -45,17 +45,18 @@ private:
     juce::ToggleButton topBtn { "TOP CALM" };
     juce::ComboBox lookBox, styleBox;
     juce::Label lookLbl;
-    juce::Slider releaseSl;
+    juce::Slider releaseSl, outSl;
     ReductionDisplay display;
     juce::AudioProcessorValueTreeState::SliderAttachment amountAtt;
     juce::AudioProcessorValueTreeState::ButtonAttachment bypassAtt;
     juce::AudioProcessorValueTreeState::ButtonAttachment fftAtt;
-    juce::AudioProcessorValueTreeState::SliderAttachment releaseAtt;
+    juce::AudioProcessorValueTreeState::SliderAttachment releaseAtt, outAtt;
     juce::AudioProcessorValueTreeState::ButtonAttachment brutalAtt;
     juce::AudioProcessorValueTreeState::ButtonAttachment lowAtt;
     juce::AudioProcessorValueTreeState::ButtonAttachment topAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> lookAtt, styleAtt;
     float avgShown = 0.0f, vadShown = 0.0f, cpuShown = 0.0f, glow = 0.0f;
+    int modelOkShown = 1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KolektywCleanEditor)
 };

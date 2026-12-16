@@ -27,7 +27,7 @@ public:
     static constexpr int numBands   = 32;     // DeepFilterNet ERB bands
     static constexpr int frameSize  = 480;    // DFN hop @ 48 kHz (10 ms)
     static constexpr int subBlock   = 16;     // coefficient interpolation step (samples)
-    static constexpr int queueSlots = 8;
+    static constexpr int queueSlots = 64;   // 2.18: was 8 - REAPER anticipative FX / big buffers dropped frames
     static constexpr int maxFir     = 2048;
     static constexpr int designN    = 8192;   // max cepstrum FFT size
     // FFT mode: per-bin mask (50 Hz bins) instead of the 32 ERB bands; 2.11: full band
@@ -163,6 +163,9 @@ public:
     float closeLoMs = 0.0f, closeHiMs = 0.0f;   // 15.12 eval: 40->200 made us SLOWER than DeFeedback (network adds 100-200 ms) -> one 60 ms close until shorter mid/top times are judged
     double agcPow = 0.01, refAgcPow = 0.0025;
     bool agcFresh = true, refAgcFresh = true;
+    std::atomic<int> meterModelOk { 1 };   // 2.18: 0 = model missing or panicked -> UI shows MODEL ERROR
+    std::atomic<bool> bypassed { false };
+    bool safeClamp = true;   // 2.18: output never louder than input peak (can be switched off to test the rustle)  // 2.18: host/plugin bypass -> network not run once the glide is done
     float* dbgCurveOut = nullptr;   // diagnostics: receives smFineDb (481) after every network frame
     float redesignDb = 0.5f;   // 2.17: redesign the FIR only when some bin moved >= this (was 0.1 dB: every frame)
     bool topTame = true;   // 2.16: calm 7-12 kHz rustle (cap by voice core 2-5 kHz + time smoothing)
@@ -211,6 +214,7 @@ private:
     std::atomic<unsigned> outWrite { 0 }, outRead { 0 };
     std::thread worker;
     std::atomic<bool> workerRun { false };
+    void* wakeSem = nullptr;   // 2.18: dispatch semaphore (macOS) - worker sleeps until a frame arrives
 };
 
 } // namespace kc

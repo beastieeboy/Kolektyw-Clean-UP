@@ -1,4 +1,7 @@
 #include "CleanEngine.h"
+#if defined(__APPLE__)
+ #include <dispatch/dispatch.h>
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -68,11 +71,20 @@ void CleanEngine::LP2::setup (double f, double q, double sr)
 }
 
 CleanEngine::CleanEngine() = default;
-CleanEngine::~CleanEngine() { release(); }
+CleanEngine::~CleanEngine()
+{
+    release();
+#if defined(__APPLE__)
+    if (wakeSem != nullptr) { dispatch_release ((dispatch_semaphore_t) wakeSem); wakeSem = nullptr; }
+#endif
+}
 
 void CleanEngine::release()
 {
     workerRun.store (false);
+#if defined(__APPLE__)
+    if (wakeSem != nullptr) dispatch_semaphore_signal ((dispatch_semaphore_t) wakeSem);
+#endif
     if (worker.joinable()) worker.join();
     if (dfn != nullptr) { kc_dfn_destroy (dfn); dfn = nullptr; }
 }
@@ -130,9 +142,13 @@ void CleanEngine::prepare (double sampleRate, int maxChannels, bool realtimeWork
 
     reset();
 
+    meterModelOk.store (dfn != nullptr ? 1 : 0);
     useWorker = realtimeWorker && dfn != nullptr;
     if (useWorker)
     {
+#if defined(__APPLE__)
+        if (wakeSem == nullptr) wakeSem = (void*) dispatch_semaphore_create (0);
+#endif
         workerRun.store (true);
         worker = std::thread ([this] { workerLoop(); });
     }
@@ -304,6 +320,7 @@ float CleanEngine::computeGains (const float* frame, const float* ref, float* ga
     if (dfn == nullptr) { for (int b = 0; b < numBands; ++b) gains[b] = 1.0f; for (int k = 0; k < fineBins; ++k) fine[k] = 1.0f; keep = 1.0f; return 40.0f; }
     const float l = kc_dfn_process (dfn, frame, gains);
     keep = kc_dfn_keep (dfn);
+    if (kc_dfn_ok (dfn) == 0) meterModelOk.store (0, std::memory_order_relaxed);
     if (kc_dfn_fine_gains (dfn, fine, (size_t) fineBins) < (size_t) fineBins)
         for (int k = 0; k < fineBins; ++k) fine[k] = 1.0f;
     return l;
@@ -559,6 +576,8 @@ void CleanEngine::updateOctaveRanges() noexcept
 
 void CleanEngine::onFrameComplete() noexcept
 {
+    // 2.18: bypassed and the glide to 0 dB is finished -> do not run the network (no CPU in bypass)
+    if (bypassed.load (std::memory_order_relaxed) && amountUsed <= 0.0f) return;
     // 2.15: analysis-only level normalisation (audio path untouched, latency stays 0).
     // The network's decisions wobble more on quiet input; a slow AGC (~2 s) brings the
     // side chain up to about -24 dBFS RMS. Frozen on near-silence so the noise floor is not lifted.
@@ -611,6 +630,9 @@ void CleanEngine::onFrameComplete() noexcept
     if (w - r >= (unsigned) queueSlots) { droppedFrames.fetch_add (1, std::memory_order_relaxed); return; }
     { auto& q = inQ[w % queueSlots]; q.sc = scBuf; q.useRef = useRef; if (useRef) q.ref = refBuf; }
     inWrite.store (w + 1, std::memory_order_release);
+#if defined(__APPLE__)
+    if (wakeSem != nullptr) dispatch_semaphore_signal ((dispatch_semaphore_t) wakeSem);   // RT-safe
+#endif
 }
 
 void CleanEngine::consumeResults() noexcept
@@ -635,6 +657,9 @@ void CleanEngine::workerLoop()
         const unsigned w = inWrite.load (std::memory_order_acquire);
         if (r == w)
         {
+#if defined(__APPLE__)
+            if (wakeSem != nullptr) { dispatch_semaphore_wait ((dispatch_semaphore_t) wakeSem, dispatch_time (DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC)); continue; }
+#endif
             std::this_thread::sleep_for (std::chrono::microseconds (250));
             continue;
         }
@@ -773,7 +798,7 @@ void CleanEngine::process (float* const* ch, int numCh, int numSamples, int scCh
                     float y = dot (h, hb + p, L);
                     cg += (1.0f - cg) * gainRel;
                     const float ay = std::abs (y) * cg;
-                    if (ay > env && ay > 0.0f) cg *= env / ay;
+                    if (safeClamp && ay > env && ay > 0.0f) cg *= env / ay;
                     x[i] = y * cg;
                 }
             }

@@ -111,6 +111,7 @@ KolektywCleanEditor::KolektywCleanEditor (KolektywCleanProcessor& p)
       bypassAtt (p.apvts, params::bypass, bypass),
       fftAtt (p.apvts, params::fft, fftBtn),
       releaseAtt (p.apvts, params::release, releaseSl),
+      outAtt (p.apvts, params::output, outSl),
       brutalAtt (p.apvts, params::brutal, brutalBtn),
       lowAtt (p.apvts, params::lowkeep, lowBtn),
       topAtt (p.apvts, params::toptame, topBtn)
@@ -133,6 +134,14 @@ KolektywCleanEditor::KolektywCleanEditor (KolektywCleanProcessor& p)
     releaseSl.setColour (juce::Slider::trackColourId, theme::accent);
     releaseSl.setTooltip ("Release: 0 = fast (10 ms, no hold), 100 = soft (slow return, hold, smoothing) - less pumping");
     addAndMakeVisible (releaseSl);
+    outSl.setSliderStyle (juce::Slider::LinearHorizontal);
+    outSl.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 20);
+    outSl.setDoubleClickReturnValue (true, 0.0);
+    outSl.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    outSl.setColour (juce::Slider::textBoxTextColourId, theme::text);
+    outSl.setColour (juce::Slider::trackColourId, theme::accent);
+    outSl.setTooltip ("OUTPUT: level after the plugin (+-12 dB). Use it to match levels when comparing with DeFeedback.");
+    addAndMakeVisible (outSl);
     brutalBtn.setTooltip ("BRUTAL: knob goes to -40 dB and doubtful bins are cut harder (more bleed removed, some voice loss)");
     addAndMakeVisible (brutalBtn);
     lowBtn.setTooltip ("LOW 120: no cut below 120 Hz (fade-in to 200 Hz). Off = full band like DeFeedback.");
@@ -203,12 +212,19 @@ void KolektywCleanEditor::paint (juce::Graphics& g)
         g.setColour (on ? theme::accent : theme::textDim);
         g.drawText (proc.engine.modelHasRef() ? (on ? "3/4 ON" : "3/4 --") : "", top.withTrimmedRight (130), juce::Justification::centredRight);
     }
+    if (proc.engine.meterModelOk.load (std::memory_order_relaxed) == 0)
+    {   // 2.18: never pretend to clean when the network is gone
+        g.setColour (juce::Colours::red);
+        g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+        g.drawText ("MODEL ERROR - PASS-THROUGH", top.withTrimmedRight (200), juce::Justification::centredRight);
+    }
 
     // left column labels
     g.setColour (theme::textDim);
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
     g.drawText ("CLEAN AMOUNT", juce::Rectangle<int> (18, 62, 190, 16), juce::Justification::centred);
     g.drawText ("RELEASE", juce::Rectangle<int> (18, 330, 80, 20), juce::Justification::centredLeft);
+    g.drawText ("OUTPUT", juce::Rectangle<int> (getWidth() - 296, 330, 60, 20), juce::Justification::centredLeft);
     g.setFont (juce::FontOptions (10.0f));
     g.drawText ("szybko", juce::Rectangle<int> (96, 346, 60, 12), juce::Justification::centredLeft);
     g.drawText ("miekko", juce::Rectangle<int> (getWidth() - 200, 346, 80, 12), juce::Justification::centredRight);
@@ -236,7 +252,8 @@ void KolektywCleanEditor::resized()
     lookBox.setBounds (298, 284, 66, 28);
     styleBox.setBounds (370, 284, 104, 28);
     lowBtn.setBounds (480, 284, 72, 28);
-    releaseSl.setBounds (96, 328, getWidth() - 200, 22);
+    releaseSl.setBounds (96, 328, getWidth() - 400, 22);
+    outSl.setBounds (getWidth() - 236, 328, 136, 22);
     topBtn.setBounds (getWidth() - 96, 322, 88, 28);
     display.setBounds (226, 62, getWidth() - 244, 200);
 }
@@ -256,4 +273,6 @@ void KolektywCleanEditor::timerCallback()
     if (std::abs (newGlow - glow) > 0.003f) { glow = newGlow; repaint (0, 0, getWidth(), 60); }
 
     repaint (226, 262, getWidth() - 226, 30);
+    const int ok = proc.engine.meterModelOk.load (std::memory_order_relaxed);
+    if (ok != modelOkShown) { modelOkShown = ok; repaint (0, 0, getWidth(), 60); }
 }

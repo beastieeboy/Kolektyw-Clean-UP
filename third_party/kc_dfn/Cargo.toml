@@ -35,5 +35,5 @@ tract-linalg = { path = "vendor/tract-linalg" }
 opt-level = 3
 lto = "fat"
 codegen-units = 1
-panic = "abort"
+panic = "unwind"   # 2.18: catch_unwind in the FFI keeps a network panic from killing the DAW
 debug = false

@@ -15,6 +15,8 @@ KolektywCleanProcessor::KolektywCleanProcessor()
     brutalParam  = apvts.getRawParameterValue (kc::params::brutal);
     lowParam     = apvts.getRawParameterValue (kc::params::lowkeep);
     topParam     = apvts.getRawParameterValue (kc::params::toptame);
+    outParam     = apvts.getRawParameterValue (kc::params::output);
+    clampParam   = apvts.getRawParameterValue (kc::params::clamp);
     lookParam    = apvts.getRawParameterValue (kc::params::look);
     styleParam   = apvts.getRawParameterValue (kc::params::style);
     bypassParam  = dynamic_cast<juce::AudioParameterBool*> (apvts.getParameter (kc::params::bypass));
@@ -35,6 +37,8 @@ bool KolektywCleanProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
 
 void KolektywCleanProcessor::prepareToPlay (double sampleRate, int)
 {
+    outGain.reset (sampleRate, 0.02);
+    outGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (outParam->load()));
     fs = sampleRate;
     engine.setAmount (amountParam->load() * 0.01f);
     engine.setFftMode (fftParam->load() > 0.5f);
@@ -42,6 +46,7 @@ void KolektywCleanProcessor::prepareToPlay (double sampleRate, int)
     engine.setBrutal (brutalParam->load() > 0.5f);
     engine.lowKeepHz = lowParam->load() > 0.5f ? 120.0f : 0.0f;
     engine.topTame = topParam->load() > 0.5f;
+    engine.safeClamp = clampParam->load() > 0.5f;
     engine.setLookaheadMs ((int) std::lround (lookParam->load()));
     engine.setStyle ((int) std::lround (styleParam->load()));
     engine.prepare (sampleRate, juce::jmax (1, getMainBusNumOutputChannels()), ! isNonRealtime());
@@ -72,6 +77,7 @@ void KolektywCleanProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
 
     const bool bypassed = bypassParam != nullptr && bypassParam->get();
     engine.setAmount (bypassed ? 0.0f : amountParam->load() * 0.01f);
+    engine.bypassed.store (bypassed, std::memory_order_relaxed);
     engine.setFftMode (fftParam->load() > 0.5f);
     engine.setRelease (releaseParam->load() * 0.01f);
     engine.setBrutal (brutalParam->load() > 0.5f);
@@ -81,6 +87,15 @@ void KolektywCleanProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     engine.setStyle ((int) std::lround (styleParam->load()));
     if (engine.latencySamples() != getLatencySamples()) setLatencySamples (engine.latencySamples());
     engine.process (buffer.getArrayOfWritePointers(), numOut, buffer.getNumSamples(), -1, refPtrs, refCh);
+
+    // 2.18: OUTPUT gain (+-12 dB), smoothed 20 ms; not applied in bypass
+    outGain.setTargetValue (bypassed ? 1.0f : juce::Decibels::decibelsToGain (outParam->load()));
+    if (outGain.isSmoothing() || std::abs (outGain.getCurrentValue() - 1.0f) > 1.0e-6f)
+    {
+        const float g0 = outGain.getCurrentValue();
+        const float g1 = outGain.skip (buffer.getNumSamples());
+        for (int c = 0; c < numOut; ++c) buffer.applyGainRamp (c, 0, buffer.getNumSamples(), g0, g1);
+    }
 
     lastProcessMs.store (juce::Time::getMillisecondCounter(), std::memory_order_relaxed);
     const double secs = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0);
@@ -102,6 +117,7 @@ void KolektywCleanProcessor::processBlockBypassed (juce::AudioBuffer<float>& buf
     const int numMainIn = getMainBusNumInputChannels();
     for (int c = numMainIn; c < numOut; ++c) buffer.clear (c, 0, buffer.getNumSamples());
     engine.setAmount (0.0f);
+    engine.bypassed.store (true, std::memory_order_relaxed);
     engine.process (buffer.getArrayOfWritePointers(), numOut, buffer.getNumSamples());
 }
 

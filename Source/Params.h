@@ -12,6 +12,8 @@ namespace kc::params
     inline constexpr const char* toptame = "toptame";
     inline constexpr const char* look    = "lookahead";
     inline constexpr const char* style   = "style";
+    inline constexpr const char* output  = "output";
+    inline constexpr const char* clamp   = "safeclamp";
 
     inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     {
@@ -34,6 +36,11 @@ namespace kc::params
                    NormalisableRange<float> (0.0f, 100.0f, 1.0f), 20.0f,
                    AudioParameterFloatAttributes().withLabel ("%")
                        .withStringFromValueFunction ([] (float v, int) { return v < 15 ? String ("szybko ") + String (v, 0) : (v > 85 ? String ("miekko ") + String (v, 0) : String (v, 0)); })));
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { output, 1 }, "Output",
+                   NormalisableRange<float> (-12.0f, 12.0f, 0.1f), 0.0f,
+                   AudioParameterFloatAttributes().withLabel ("dB")
+                       .withStringFromValueFunction ([] (float v, int) { return (v > 0 ? "+" : "") + String (v, 1) + " dB"; })));
+        l.add (std::make_unique<AudioParameterBool> (ParameterID { clamp, 1 }, "Safety clamp (never louder than input)", true));
         return l;
     }
 }
