@@ -501,9 +501,17 @@ void CleanEngine::applyStyle (float a, const float* g, const float* fine) noexce
 {
     const float attenDb = amountToDb (a);
     const float depth = 1.0f;   // 2.19.1: no mask deepening (2.18/2.19 cut the voice mids/top - G. 17.12); depth comes from LOW 120 in gaps + limit
-    if (closeLoMs != closeLoUsed || closeHiMs != closeHiUsed || styleJustSet)
+    if (closeLoMs != closeLoUsed || closeHiMs != closeHiUsed || openLoMs != openLoUsed || openHiMs != openHiUsed || styleJustSet)
     {
-        styleJustSet = false; closeLoUsed = closeLoMs; closeHiUsed = closeHiMs;
+        styleJustSet = false; closeLoUsed = closeLoMs; closeHiUsed = closeHiMs; openLoUsed = openLoMs; openHiUsed = openHiMs;
+        for (int k = 0; k < fineBins; ++k)
+        {
+            if (openLoMs <= 0.0f || openHiMs <= 0.0f || styleUsed != 1) { stOpenBin[(size_t) k] = stOpenK; continue; }
+            const double f = std::max (1000.0, k * 50.0);
+            const double t = std::clamp (std::log (f / 1000.0) / std::log (8.0), 0.0, 1.0);
+            const double ms = openLoMs * std::pow ((double) openHiMs / openLoMs, t);
+            stOpenBin[(size_t) k] = (float) (1.0 - std::exp (-10.0 / ms));
+        }
         for (int k = 0; k < fineBins; ++k)
         {
             if (closeLoMs <= 0.0f || closeHiMs <= 0.0f) { stCloseBin[(size_t) k] = stCloseK; continue; }
@@ -563,7 +571,7 @@ void CleanEngine::applyStyle (float a, const float* g, const float* fine) noexce
         }
         float& sk = smFineDb[(size_t) k];
         const float d = tgtK - sk;
-        sk += (d > 0.0f ? stOpenK : stCloseBin[(size_t) k]) * d;
+        sk += (d > 0.0f ? stOpenBin[(size_t) k] : stCloseBin[(size_t) k]) * d;
         if (std::abs (d) < 0.05f) sk = tgtK;
     }
     // bands follow the same law (meter + band curve above the fine grid)

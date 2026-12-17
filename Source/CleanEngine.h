@@ -156,6 +156,8 @@ private:
     int styleUsed = -1;
     float stOpenK = 0.63f, stCloseK = 0.08f, stExp = 0.8f;
     std::array<float, fineBins> stCloseBin {};
+    std::array<float, fineBins> stOpenBin {};
+    float openLoUsed = -1.0f, openHiUsed = -1.0f;
     float closeLoUsed = -1.0f, closeHiUsed = -1.0f;
     bool styleJustSet = true;
     void applyStyle (float a, const float* g, const float* fine) noexcept;
@@ -173,6 +175,10 @@ public:
     // 2.15: frequency-dependent close (release) like DeFeedback: fast in the lows, slower up top.
     // closeLoMs at <= 100 Hz, closeHiMs at >= 8 kHz, log-frequency in between. <= 0 = one time for all.
     float closeLoMs = 0.0f, closeHiMs = 0.0f;   // 15.12 eval: 40->200 made us SLOWER than DeFeedback (network adds 100-200 ms) -> one 60 ms close until shorter mid/top times are judged
+    // 2.20: frequency-dependent OPEN (attack) - G. 17.12 "mids/top annoy more than DeFeedback":
+    // fast mask re-opening up top = flutter. openLoMs at <= 1 kHz, openHiMs at >= 8 kHz, log in between.
+    // Close stays one 60 ms time (15.12: we already release slower than DFB in mid/top). <= 0 = style time.
+    float openLoMs = 10.0f, openHiMs = 50.0f;
     double agcPow = 0.01, refAgcPow = 0.0025;
     bool agcFresh = true, refAgcFresh = true;
     std::atomic<int> meterModelOk { 1 };   // 2.18: 0 = model missing or panicked -> UI shows MODEL ERROR
