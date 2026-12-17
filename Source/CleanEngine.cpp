@@ -291,8 +291,13 @@ bool CleanEngine::designFir (const float* bandDb, const float* fineDb, float* h)
         }
         // 2.15: leave the low end alone (kick/bass bleed sits on the body of the voice; cutting
         // there tears the voice and wobbles). 0 dB below lowKeepHz, smooth fade-in up to lowFadeHz.
+        // 2.18: only while the voice is present (lowVoice ~1); in gaps the low end is cut like the rest,
+        // otherwise kick/bass bleed below 120 Hz stays at full level and the knob cannot go deep.
         if (lowKeepHz > 0.0f && f < lowFadeHz)
-            v *= std::clamp ((f - lowKeepHz) / (lowFadeHz - lowKeepHz), 0.0, 1.0);
+        {
+            const double ramp = std::clamp ((f - lowKeepHz) / (lowFadeHz - lowKeepHz), 0.0, 1.0);
+            v *= (1.0 - lowVoice) + lowVoice * ramp;
+        }
         re[k] = (float) (v * ln10over20);
         im[k] = 0.0f;
         if (k > 0 && k < N / 2) { re[N - k] = re[k]; im[N - k] = 0.0f; }
@@ -328,7 +333,7 @@ float CleanEngine::computeGains (const float* frame, const float* ref, float* ga
 
 void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, float keep, const float* fine) noexcept
 {
-    const float a = std::clamp (amountTarget, 0.0f, 1.0f);
+    const float a = std::clamp (amountTarget, 0.0f, 1.5f);
     const bool fftOn = fftTarget.load (std::memory_order_relaxed);
     { const float rr = releaseTarget.load (std::memory_order_relaxed); if (rr != releaseUsed) updateTiming (rr); }
     brutalUsed = brutalTarget.load (std::memory_order_relaxed);
@@ -348,6 +353,11 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
     }
     if (fromNetwork && fine != nullptr)
         for (int b = 0; b < numBands; ++b) lastGains[(size_t) b] = g[b];
+    if (fromNetwork)
+    {   // 2.18 voice presence for LOW 120: the network keeps ~1 of 200..5000 Hz on voice, ~0 on bleed
+        const float v = std::clamp ((keep - 0.10f) / 0.30f, 0.0f, 1.0f);
+        lowVoice += (v > lowVoice ? 0.63f : 0.065f) * (v - lowVoice);   // open ~10 ms, close ~150 ms
+    }
     if (style != 0)
     {
         if (fromNetwork && fine != nullptr)
@@ -490,6 +500,7 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
 void CleanEngine::applyStyle (float a, const float* g, const float* fine) noexcept
 {
     const float attenDb = amountToDb (a);
+    const float depth = depthScale (a);
     if (closeLoMs != closeLoUsed || closeHiMs != closeHiUsed || styleJustSet)
     {
         styleJustSet = false; closeLoUsed = closeLoMs; closeHiUsed = closeHiMs;
@@ -538,7 +549,7 @@ void CleanEngine::applyStyle (float a, const float* g, const float* fine) noexce
     {
         float tgtK = 0.0f;
         if (attenDb > 0.0f)
-            tgtK = std::clamp (20.0f * std::log10 (std::max (std::pow (m[(size_t) k], stExp), 1e-6f)), -attenDb, 0.0f);
+            tgtK = std::clamp (20.0f * std::log10 (std::max (std::pow (m[(size_t) k], stExp * depth), 1e-6f)), -attenDb, 0.0f);
         float& sk = smFineDb[(size_t) k];
         const float d = tgtK - sk;
         sk += (d > 0.0f ? stOpenK : stCloseBin[(size_t) k]) * d;

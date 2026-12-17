@@ -50,7 +50,18 @@ public:
     void setRelease (float r01) noexcept { releaseTarget.store (std::clamp (r01, 0.0f, 1.0f), std::memory_order_relaxed); }
     // 2.12: like DeFeedback (floor ~ -18 dB) the knob goes smoothly to -24 dB; BRUTAL extends it to -40 dB
     static constexpr float maxAttenDb = 24.0f, brutalAttenDb = 40.0f;
-    float amountToDb (float a) const noexcept { return std::clamp (a, 0.0f, 1.0f) * (brutalUsed ? brutalAttenDb : maxAttenDb); }
+    // 2.18: amount 0..1.5 (knob 0..150 %). Limit 24 dB at 100 %, 36 dB at 150 %.
+    float amountToDb (float a) const noexcept { return std::clamp (a, 0.0f, 1.5f) * (brutalUsed ? brutalAttenDb : maxAttenDb); }
+    // 2.18 (RC 16.12: 2.17 Gladki stuck at -4.5 dB background above 50 %, DeFeedback -13 dB at 100 %):
+    // the network mask, not the limit, was the bottleneck. Above 35 % the knob also deepens the mask
+    // (mask exponent x depthScale): 1 up to 35 %, 2.2 at 100 %, 3.2 at 150 %. Calibrated to DeFeedback later.
+    static float depthScale (float a) noexcept
+    {
+        a = std::clamp (a, 0.0f, 1.5f);
+        if (a <= 0.35f) return 1.0f;
+        if (a <= 1.0f) return 1.0f + (a - 0.35f) / 0.65f * 1.2f;
+        return 2.2f + (a - 1.0f) / 0.5f * 1.0f;
+    }
     void setBrutal (bool on) noexcept { brutalTarget.store (on, std::memory_order_relaxed); }
     // 2.13 styles (blind-listening winners 14.12): 0 = classic (2.12 gate path),
     // 1 = SMOOTH ("laczony", blind round 3 winner: open 10 / close 60 ms, 1/3 oct, g^0.8),
@@ -158,6 +169,7 @@ public:
     float octaveFraction = 0.0f;
     bool analysisAgc = true;
     float lowKeepHz = 120.0f, lowFadeHz = 200.0f;
+    float lowVoice = 1.0f;   // 2.18: 0..1 voice presence (smoothed) - LOW 120 protects the low end only while singing
     // 2.15: frequency-dependent close (release) like DeFeedback: fast in the lows, slower up top.
     // closeLoMs at <= 100 Hz, closeHiMs at >= 8 kHz, log-frequency in between. <= 0 = one time for all.
     float closeLoMs = 0.0f, closeHiMs = 0.0f;   // 15.12 eval: 40->200 made us SLOWER than DeFeedback (network adds 100-200 ms) -> one 60 ms close until shorter mid/top times are judged
