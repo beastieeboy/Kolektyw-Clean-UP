@@ -49,7 +49,7 @@ int main (int argc, char** argv)
         KolektywCleanProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize());
         const float v = q.apvts.getRawParameterValue (kc::params::amount)->load();
         std::printf ("    restored amount = %.1f\n", v);
-        check (std::abs (v - 42.0f) < 0.2f, "State save/restore");
+        check (std::abs (v - 63.0f) < 0.2f, "State save/restore");   // 2.18+: range 0..150 %, 0.42 normalised = 63 %
     }
 
     // editor snapshot with some meter activity

@@ -109,12 +109,7 @@ KolektywCleanEditor::KolektywCleanEditor (KolektywCleanProcessor& p)
     : AudioProcessorEditor (&p), proc (p), display (p.engine),
       amountAtt (p.apvts, params::amount, amount),
       bypassAtt (p.apvts, params::bypass, bypass),
-      fftAtt (p.apvts, params::fft, fftBtn),
-      releaseAtt (p.apvts, params::release, releaseSl),
-      outAtt (p.apvts, params::output, outSl),
-      brutalAtt (p.apvts, params::brutal, brutalBtn),
-      lowAtt (p.apvts, params::lowkeep, lowBtn),
-      topAtt (p.apvts, params::toptame, topBtn)
+      outAtt (p.apvts, params::output, outSl)
 {
     setLookAndFeel (&lnf);
     amount.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
@@ -125,15 +120,6 @@ KolektywCleanEditor::KolektywCleanEditor (KolektywCleanProcessor& p)
     amount.setColour (juce::Slider::textBoxTextColourId, theme::text);
     addAndMakeVisible (amount);
     addAndMakeVisible (bypass);
-    fftBtn.setTooltip ("FFT: fine 50 Hz mask over the whole band (cuts music between voice harmonics). Off = 32 bands as in 2.7.");
-    releaseSl.setSliderStyle (juce::Slider::LinearHorizontal);
-    releaseSl.setTextBoxStyle (juce::Slider::TextBoxRight, false, 90, 20);
-    releaseSl.setDoubleClickReturnValue (true, 30.0);
-    releaseSl.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-    releaseSl.setColour (juce::Slider::textBoxTextColourId, theme::text);
-    releaseSl.setColour (juce::Slider::trackColourId, theme::accent);
-    releaseSl.setTooltip ("Release: 0 = fast (10 ms, no hold), 100 = soft (slow return, hold, smoothing) - less pumping");
-    addAndMakeVisible (releaseSl);
     outSl.setSliderStyle (juce::Slider::LinearHorizontal);
     outSl.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 20);
     outSl.setDoubleClickReturnValue (true, 0.0);
@@ -142,26 +128,8 @@ KolektywCleanEditor::KolektywCleanEditor (KolektywCleanProcessor& p)
     outSl.setColour (juce::Slider::trackColourId, theme::accent);
     outSl.setTooltip ("OUTPUT: level after the plugin (+-12 dB). Use it to match levels when comparing with DeFeedback.");
     addAndMakeVisible (outSl);
-    brutalBtn.setTooltip ("BRUTAL: knob goes to -40 dB and doubtful bins are cut harder (more bleed removed, some voice loss)");
-    addAndMakeVisible (brutalBtn);
-    lowBtn.setTooltip ("LOW 120: no cut below 120 Hz (fade-in to 200 Hz). Off = full band like DeFeedback.");
-    addAndMakeVisible (lowBtn);
-    topBtn.setTooltip ("TOP CALM: 7-12 kHz follows the voice and is smoothed in time (less cymbal rustle). Off = 2.15.1.");
-    addAndMakeVisible (topBtn);
-    lookBox.addItemList ({ "0 ms", "1 ms", "2 ms", "3 ms" }, 1);
-    lookBox.setTooltip ("LOOKAHEAD: delays the audio 0-3 ms so the cut lands earlier on snare hits and word starts (adds that much latency)");
-    addAndMakeVisible (lookBox);
-    lookAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.apvts, params::look, lookBox);
-    lookLbl.setText ("LOOKAHEAD", juce::dontSendNotification);
-    lookLbl.setJustificationType (juce::Justification::centredRight);
-    addAndMakeVisible (lookLbl);
-    styleBox.addItemList ({ "Klasyczny", "Gladki", "Spokojny" }, 1);
-    styleBox.setTooltip ("STYLE: Gladki = smooth mask (blind-test winner 14.12), Spokojny = calmest background, Klasyczny = 2.12 gate path");
-    addAndMakeVisible (styleBox);
-    styleAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.apvts, params::style, styleBox);
-    addAndMakeVisible (fftBtn);
     addAndMakeVisible (display);
-    setSize (560, 370);
+    setSize (560, 340);
     startTimerHz (30);
 }
 
@@ -223,11 +191,7 @@ void KolektywCleanEditor::paint (juce::Graphics& g)
     g.setColour (theme::textDim);
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
     g.drawText ("CLEAN AMOUNT", juce::Rectangle<int> (18, 62, 190, 16), juce::Justification::centred);
-    g.drawText ("RELEASE", juce::Rectangle<int> (18, 330, 80, 20), juce::Justification::centredLeft);
-    g.drawText ("OUTPUT", juce::Rectangle<int> (getWidth() - 296, 330, 60, 20), juce::Justification::centredLeft);
-    g.setFont (juce::FontOptions (10.0f));
-    g.drawText ("szybko", juce::Rectangle<int> (96, 346, 60, 12), juce::Justification::centredLeft);
-    g.drawText ("miekko", juce::Rectangle<int> (getWidth() - 200, 346, 80, 12), juce::Justification::centredRight);
+    g.drawText ("OUTPUT", juce::Rectangle<int> (226, 300, 60, 20), juce::Justification::centredLeft);
 
     // status line under display
     auto status = juce::Rectangle<int> (226, 268, getWidth() - 244, 18);
@@ -245,16 +209,8 @@ void KolektywCleanEditor::paint (juce::Graphics& g)
 void KolektywCleanEditor::resized()
 {
     amount.setBounds (18, 80, 190, 190);
-    bypass.setBounds (18, 284, 60, 28);
-    fftBtn.setBounds (83, 284, 60, 28);
-    brutalBtn.setBounds (148, 284, 60, 28);
-    lookLbl.setBounds (214, 284, 84, 28);
-    lookBox.setBounds (298, 284, 66, 28);
-    styleBox.setBounds (370, 284, 104, 28);
-    lowBtn.setBounds (480, 284, 72, 28);
-    releaseSl.setBounds (96, 328, getWidth() - 400, 22);
-    outSl.setBounds (getWidth() - 236, 328, 136, 22);
-    topBtn.setBounds (getWidth() - 96, 322, 88, 28);
+    bypass.setBounds (18 + 65, 284, 60, 28);
+    outSl.setBounds (290, 300, getWidth() - 308, 22);
     display.setBounds (226, 62, getWidth() - 244, 200);
 }
 

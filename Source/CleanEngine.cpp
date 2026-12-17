@@ -567,7 +567,13 @@ void CleanEngine::applyStyle (float a, const float* g, const float* fine) noexce
             // 2.19: below 50 % the whole curve is scaled down (DeFeedback-like gentle low settings; 2.18 lost
             // ~2 dB of voice already at 10 % because the mask was applied in full, only the limit was small)
             const float lin = std::clamp (a / 0.5f, 0.0f, 1.0f);
-            tgtK = std::clamp (lin * 20.0f * std::log10 (std::max (std::pow (mk, e), 1e-6f)), -attenDb, 0.0f);
+            // 2.21 VOICE GUARD (RC 17.12 per band, 65 %: voice lost 2-3 dB more than DeFeedback in 250 Hz-12 kHz,
+            // 4-7 kHz voice -7.5 vs background -8.3): bins the network calls voice (m > 0.5) never go below
+            // ~-4 dB (DFB-like), full knob depth only where m < 0.2 (background), blend in between.
+            const float voiceFloor = std::min (attenDb, voiceFloorBase + voiceFloorSlope * a);
+            const float vw = std::clamp ((mk - 0.2f) / 0.3f, 0.0f, 1.0f);
+            const float floorK = attenDb + vw * (voiceFloor - attenDb);
+            tgtK = std::clamp (lin * 20.0f * std::log10 (std::max (std::pow (mk, e), 1e-6f)), -floorK, 0.0f);
         }
         float& sk = smFineDb[(size_t) k];
         const float d = tgtK - sk;

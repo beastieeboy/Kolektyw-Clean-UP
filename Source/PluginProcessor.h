@@ -41,18 +41,11 @@ public:
     std::atomic<juce::uint32> lastProcessMs { 0 };   // for the 'active' glow   // fraction of block time, smoothed
 
 private:
+    void applyFixedSettings();
     std::atomic<float>* amountParam = nullptr;
     juce::AudioParameterBool* bypassParam = nullptr;
-    std::atomic<float>* fftParam = nullptr;
-    std::atomic<float>* releaseParam = nullptr;
-    std::atomic<float>* brutalParam = nullptr;
-    std::atomic<float>* lowParam = nullptr;
-    std::atomic<float>* topParam = nullptr;
     std::atomic<float>* outParam = nullptr;
-    std::atomic<float>* clampParam = nullptr;
     juce::SmoothedValue<float> outGain { 1.0f };
-    std::atomic<float>* lookParam = nullptr;
-    std::atomic<float>* styleParam = nullptr;
     double fs = 48000.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KolektywCleanProcessor)

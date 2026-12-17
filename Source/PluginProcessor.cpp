@@ -10,16 +10,21 @@ KolektywCleanProcessor::KolektywCleanProcessor()
       apvts (*this, nullptr, "STATE", kc::params::createLayout())
 {
     amountParam  = apvts.getRawParameterValue (kc::params::amount);
-    fftParam     = apvts.getRawParameterValue (kc::params::fft);
-    releaseParam = apvts.getRawParameterValue (kc::params::release);
-    brutalParam  = apvts.getRawParameterValue (kc::params::brutal);
-    lowParam     = apvts.getRawParameterValue (kc::params::lowkeep);
-    topParam     = apvts.getRawParameterValue (kc::params::toptame);
     outParam     = apvts.getRawParameterValue (kc::params::output);
-    clampParam   = apvts.getRawParameterValue (kc::params::clamp);
-    lookParam    = apvts.getRawParameterValue (kc::params::look);
-    styleParam   = apvts.getRawParameterValue (kc::params::style);
     bypassParam  = dynamic_cast<juce::AudioParameterBool*> (apvts.getParameter (kc::params::bypass));
+}
+
+// 2.21: the former switches are fixed (Gladki, FFT on, LOW 120 on, TOP CALM on, release 20, lookahead 0, clamp on)
+void KolektywCleanProcessor::applyFixedSettings()
+{
+    engine.setFftMode (true);
+    engine.setRelease (0.20f);
+    engine.setBrutal (false);
+    engine.lowKeepHz = 120.0f;
+    engine.topTame = true;
+    engine.safeClamp = true;
+    engine.setLookaheadMs (0);
+    engine.setStyle (1);
 }
 
 bool KolektywCleanProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -41,14 +46,7 @@ void KolektywCleanProcessor::prepareToPlay (double sampleRate, int)
     outGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (outParam->load()));
     fs = sampleRate;
     engine.setAmount (amountParam->load() * 0.01f);
-    engine.setFftMode (fftParam->load() > 0.5f);
-    engine.setRelease (releaseParam->load() * 0.01f);
-    engine.setBrutal (brutalParam->load() > 0.5f);
-    engine.lowKeepHz = lowParam->load() > 0.5f ? 120.0f : 0.0f;
-    engine.topTame = topParam->load() > 0.5f;
-    engine.safeClamp = clampParam->load() > 0.5f;
-    engine.setLookaheadMs ((int) std::lround (lookParam->load()));
-    engine.setStyle ((int) std::lround (styleParam->load()));
+    applyFixedSettings();
     engine.prepare (sampleRate, juce::jmax (1, getMainBusNumOutputChannels()), ! isNonRealtime());
     setLatencySamples (engine.latencySamples());
 }
@@ -78,13 +76,6 @@ void KolektywCleanProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     const bool bypassed = bypassParam != nullptr && bypassParam->get();
     engine.setAmount (bypassed ? 0.0f : amountParam->load() * 0.01f);
     engine.bypassed.store (bypassed, std::memory_order_relaxed);
-    engine.setFftMode (fftParam->load() > 0.5f);
-    engine.setRelease (releaseParam->load() * 0.01f);
-    engine.setBrutal (brutalParam->load() > 0.5f);
-    engine.lowKeepHz = lowParam->load() > 0.5f ? 120.0f : 0.0f;
-    engine.topTame = topParam->load() > 0.5f;
-    engine.setLookaheadMs ((int) std::lround (lookParam->load()));
-    engine.setStyle ((int) std::lround (styleParam->load()));
     if (engine.latencySamples() != getLatencySamples()) setLatencySamples (engine.latencySamples());
     engine.process (buffer.getArrayOfWritePointers(), numOut, buffer.getNumSamples(), -1, refPtrs, refCh);
 

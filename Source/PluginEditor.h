@@ -39,22 +39,11 @@ private:
     KcLookAndFeel lnf;
     juce::Slider amount;
     juce::ToggleButton bypass { "BYPASS" };
-    juce::ToggleButton fftBtn { "FFT" };
-    juce::ToggleButton brutalBtn { "BRUTAL" };
-    juce::ToggleButton lowBtn { "LOW 120" };
-    juce::ToggleButton topBtn { "TOP CALM" };
-    juce::ComboBox lookBox, styleBox;
-    juce::Label lookLbl;
-    juce::Slider releaseSl, outSl;
+    juce::Slider outSl;
     ReductionDisplay display;
     juce::AudioProcessorValueTreeState::SliderAttachment amountAtt;
     juce::AudioProcessorValueTreeState::ButtonAttachment bypassAtt;
-    juce::AudioProcessorValueTreeState::ButtonAttachment fftAtt;
-    juce::AudioProcessorValueTreeState::SliderAttachment releaseAtt, outAtt;
-    juce::AudioProcessorValueTreeState::ButtonAttachment brutalAtt;
-    juce::AudioProcessorValueTreeState::ButtonAttachment lowAtt;
-    juce::AudioProcessorValueTreeState::ButtonAttachment topAtt;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> lookAtt, styleAtt;
+    juce::AudioProcessorValueTreeState::SliderAttachment outAtt;
     float avgShown = 0.0f, vadShown = 0.0f, cpuShown = 0.0f, glow = 0.0f;
     int modelOkShown = 1;
 
