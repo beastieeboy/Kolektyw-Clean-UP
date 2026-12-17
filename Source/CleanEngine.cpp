@@ -549,7 +549,18 @@ void CleanEngine::applyStyle (float a, const float* g, const float* fine) noexce
     {
         float tgtK = 0.0f;
         if (attenDb > 0.0f)
-            tgtK = std::clamp (20.0f * std::log10 (std::max (std::pow (m[(size_t) k], stExp * depth), 1e-6f)), -attenDb, 0.0f);
+        {
+            // 2.19 (RC 17.12: 2.18 deepened the background but thinned the voice: song -7.1 vs DFB -4.7 dB
+            // at the same background): the extra depth goes only where it is not the voice - in gaps
+            // (lowVoice ~0) and on clearly-background bins (m < 0.4) - the voice bins keep stExp.
+            const float mk = m[(size_t) k];
+            const float bg = std::max (1.0f - lowVoice, std::clamp ((0.4f - mk) / 0.3f, 0.0f, 1.0f));
+            const float e = stExp * (1.0f + (depth - 1.0f) * bg);
+            // 2.19: below 50 % the whole curve is scaled down (DeFeedback-like gentle low settings; 2.18 lost
+            // ~2 dB of voice already at 10 % because the mask was applied in full, only the limit was small)
+            const float lin = std::clamp (a / 0.5f, 0.0f, 1.0f);
+            tgtK = std::clamp (lin * 20.0f * std::log10 (std::max (std::pow (mk, e), 1e-6f)), -attenDb, 0.0f);
+        }
         float& sk = smFineDb[(size_t) k];
         const float d = tgtK - sk;
         sk += (d > 0.0f ? stOpenK : stCloseBin[(size_t) k]) * d;
