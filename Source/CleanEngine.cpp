@@ -500,7 +500,7 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
 void CleanEngine::applyStyle (float a, const float* g, const float* fine) noexcept
 {
     const float attenDb = amountToDb (a);
-    const float depth = depthScale (a);
+    const float depth = 1.0f;   // 2.19.1: no mask deepening (2.18/2.19 cut the voice mids/top - G. 17.12); depth comes from LOW 120 in gaps + limit
     if (closeLoMs != closeLoUsed || closeHiMs != closeHiUsed || styleJustSet)
     {
         styleJustSet = false; closeLoUsed = closeLoMs; closeHiUsed = closeHiMs;
