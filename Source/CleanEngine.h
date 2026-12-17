@@ -179,7 +179,8 @@ public:
     // fast mask re-opening up top = flutter. openLoMs at <= 1 kHz, openHiMs at >= 8 kHz, log in between.
     // Close stays one 60 ms time (15.12: we already release slower than DFB in mid/top). <= 0 = style time.
     float openLoMs = 10.0f, openHiMs = 50.0f;
-    float voiceFloorBase = 2.5f, voiceFloorSlope = 2.5f;   // 2.21: voice bins floor = base + slope*a dB (65 % ~4 dB); <=0 base+slope = off
+    float voiceFloorBase = 2.5f, voiceFloorSlope = 2.5f;
+    float singFloorBase = 3.0f, singFloorSlope = 4.0f;   // 2.22: while singing no bin below base+slope*a dB (65 % ~5.6, 100 % 7, 150 % 9)   // 2.21: voice bins floor = base + slope*a dB (65 % ~4 dB); <=0 base+slope = off
     double agcPow = 0.01, refAgcPow = 0.0025;
     bool agcFresh = true, refAgcFresh = true;
     std::atomic<int> meterModelOk { 1 };   // 2.18: 0 = model missing or panicked -> UI shows MODEL ERROR

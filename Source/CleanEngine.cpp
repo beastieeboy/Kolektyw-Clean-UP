@@ -566,13 +566,19 @@ void CleanEngine::applyStyle (float a, const float* g, const float* fine) noexce
             const float e = stExp * (1.0f + (depth - 1.0f) * bg);
             // 2.19: below 50 % the whole curve is scaled down (DeFeedback-like gentle low settings; 2.18 lost
             // ~2 dB of voice already at 10 % because the mask was applied in full, only the limit was small)
-            const float lin = std::clamp (a / 0.5f, 0.0f, 1.0f);
+            // 2.22: the knob scales the network's cut in dB proportionally up to 100 % (65 % = 0.65 of it) -
+            // RC 17.12: at 65 % we cut bleed 2-3x deeper than DeFeedback (-10..-14 vs -5..-6) and voice 4-6 dB more
+            const float lin = std::clamp (a, 0.0f, 1.0f);
             // 2.21 VOICE GUARD (RC 17.12 per band, 65 %: voice lost 2-3 dB more than DeFeedback in 250 Hz-12 kHz,
             // 4-7 kHz voice -7.5 vs background -8.3): bins the network calls voice (m > 0.5) never go below
             // ~-4 dB (DFB-like), full knob depth only where m < 0.2 (background), blend in between.
+            // 2.22 (RC clean voice/bleed split 17.12: the per-bin guard alone gave only ~0.3 dB): the guard also
+            // follows singing activity (lowVoice) - while someone sings no bin goes below singFloor.
             const float voiceFloor = std::min (attenDb, voiceFloorBase + voiceFloorSlope * a);
+            const float singFloor  = std::min (attenDb, singFloorBase + singFloorSlope * a);
             const float vw = std::clamp ((mk - 0.2f) / 0.3f, 0.0f, 1.0f);
-            const float floorK = attenDb + vw * (voiceFloor - attenDb);
+            float floorK = attenDb + vw * (voiceFloor - attenDb);
+            floorK = std::min (floorK, attenDb + lowVoice * (singFloor - attenDb));
             tgtK = std::clamp (lin * 20.0f * std::log10 (std::max (std::pow (mk, e), 1e-6f)), -floorK, 0.0f);
         }
         float& sk = smFineDb[(size_t) k];
