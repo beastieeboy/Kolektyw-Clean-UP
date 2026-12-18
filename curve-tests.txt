@@ -1,0 +1,27 @@
+PASS  Bell +6 1k Q1: measured vs curve, worst 0.0008 dB
+PASS  Bell -12 250 Q4: measured vs curve, worst 0.0026 dB
+PASS  LowShelf +6 200: measured vs curve, worst 0.0047 dB
+PASS  HighShelf -6 5k: measured vs curve, worst 0.0002 dB
+PASS  Tilt +6 1k: measured vs curve, worst 0.0006 dB
+PASS  LowCut 100 24dB: measured vs curve, worst 0.0072 dB
+PASS  LowCut 100 18dB: measured vs curve, worst 0.0151 dB
+PASS  HighCut 8k 48dB: measured vs curve, worst 0.0011 dB
+PASS  HighCut 2k 12dB Q2: measured vs curve, worst 0.0012 dB
+PASS  Notch 1k Q8: measured vs curve, worst 0.0002 dB
+PASS  BandPass 1k Q2: measured vs curve, worst 0.0158 dB
+PASS  Bell centre = +6.00 dB
+PASS  Butterworth 24 dB cut = -3.01 dB at corner
+PASS  24 dB/oct one octave above: -24.25 dB
+PASS  Tilt +6: low -3.00, high 3.00
+PASS  Null test (no bands): bit-exact, max diff 0
+PASS  Bypass: bit-exact, max diff 0
+PASS  Mid band on mid signal: +6/+6
+PASS  Mid band on side signal: 0/0
+PASS  Right band: L 0, R -6 (-6.00)
+PASS  Gain scale 50 %: +6 -> +3
+PASS  Output -6 dB
+PASS  Random automation: finite, peak 1.92 (input 0.1, +18 dB Q8 boost)
+INFO  CPU: 10 s stereo @48k, 12 bands (6x96 dB cuts) = 215.0 ms (2.15 % of real time)
+PASS  Snapshot written: /Users/runner/work/Kolektyw-Clean-UP/Kolektyw-Clean-UP/dist/curve-ui.png
+
+ALL TESTS PASSED (0 failures)
