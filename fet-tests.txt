@@ -1,0 +1,39 @@
+1) Krzywa statyczna (1 kHz, Input 0 dB, atak 3, release 5): GR w dB
+   in dBFS:    -40    -24    -18    -12     -6      0
+   4      :   -0.0    0.0    0.0    0.8    4.6    9.2
+   8      :   -0.0    0.0    0.0    1.9    7.0   12.3
+   12     :   -0.0    0.0    0.0    3.7    9.2   14.7
+   20     :   -0.0    0.0    0.4    5.7   11.4   17.1
+   All    :   -0.0    0.1    2.4    7.7   13.0   17.3
+  [ OK ] -40 dBFS: brak kompresji (|zmiana| < 0.3 dB)
+  [ OK ] 0 dBFS: GR rośnie z ratio (20 > 4)
+  [ OK ] 8:1 mocniej niż 4:1 przy -6 dBFS
+2) Gałka Input: -18 dBFS, 4:1
+   Input    +0 dB -> GR 0.0 dB
+   Input   +12 dB -> GR 4.6 dB
+   Input   +24 dB -> GR 13.8 dB
+  [ OK ] więcej Input = więcej kompresji
+3) Czasy (engine 96 kHz, skok -40 -> -0 dBFS, 4:1)
+   atak 1: 63% GR po 792 us (spec 800 us)
+   atak 4: 63% GR po 125 us (spec 126 us)
+   atak 7: 63% GR po 10 us (spec 20 us)
+   release 1: powrót do 37% po 1198 ms (spec 1100 ms)
+   release 4: powrót do 37% po 269 ms (spec 235 ms)
+   release 7: powrót do 37% po 58 ms (spec 50 ms)
+4) Zniekształcenia (100 Hz)
+   bez kompresji -30 dBFS: THD 0.096 %
+   4:1, ~10+ dB GR: THD 1.278 %
+   ALL, ten sam poziom: THD 3.397 %
+  [ OK ] czysto bez kompresji (THD < 0.2 %)
+  [ OK ] zniekształcenia rosną z kompresją i w trybie ALL
+5) Mix 0 % = sygnał suchy
+   zmiana poziomu: -0.000 dB, latencja 4 próbek
+  [ OK ] mix 0: poziom = wejście (±0.05 dB)
+6) Bezpieczeństwo: szum +6 dBFS, Input +40, ALL, atak 7
+   szczyt wyjścia: -0.37 dBFS
+  [ OK ] brak NaN/Inf
+  [ OK ] wyjście ograniczone
+7) Zrzut UI
+   zapisano /Users/runner/work/Kolektyw-Clean-UP/Kolektyw-Clean-UP/fet/dist/kolektyw-fet-ui.png
+
+WYNIK: wszystko OK (0 błędów)
