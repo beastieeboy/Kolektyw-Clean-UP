@@ -35,7 +35,9 @@ fn create_impl() -> *mut KcDfn {
         .with_post_filter(0.0);
     match DfTract::new(kc_params(), &rp) {
         Ok(m) => {
-            let ana = df::DFState::new(m.sr, m.fft_size, m.hop_size, m.nb_erb, m.min_nb_erb_freqs);
+            // 2.24: the plugin always gets 32 ERB band gains (its meter/band path is 32 wide), whatever nb_erb the
+            // model uses (hi-res models: nb_erb 48, nb_df 192) - this analysis state is separate from the model's
+            let ana = df::DFState::new(m.sr, m.fft_size, m.hop_size, 32, m.min_nb_erb_freqs);
             let n = m.n_freqs;
             let hop = m.hop_size;
             Box::into_raw(Box::new(KcDfn { m, ana, noisy: vec![df::Complex32::default(); n], scratch: vec![0.0; hop], fine: vec![1.0; n], keep: 1.0, dead: false }))
@@ -74,14 +76,14 @@ pub unsafe extern "C" fn kc_dfn_hop(st: *const KcDfn) -> usize {
 
 #[no_mangle]
 pub unsafe extern "C" fn kc_dfn_num_bands(st: *const KcDfn) -> usize {
-    st.as_ref().map(|s| s.m.nb_erb).unwrap_or(0)
+    st.as_ref().map(|s| s.ana.erb.len()).unwrap_or(0)
 }
 
 /// FFT bins per ERB band (960-point FFT at 48 kHz => 50 Hz per bin).
 #[no_mangle]
 pub unsafe extern "C" fn kc_dfn_band_widths(st: *const KcDfn, out: *mut u32) -> usize {
     let Some(s) = st.as_ref() else { return 0 };
-    let erb = &s.m.df_states[0].erb;
+    let erb = &s.ana.erb;
     for (i, w) in erb.iter().enumerate() {
         *out.add(i) = *w as u32;
     }
@@ -92,7 +94,7 @@ pub unsafe extern "C" fn kc_dfn_band_widths(st: *const KcDfn, out: *mut u32) -> 
 #[no_mangle]
 pub unsafe extern "C" fn kc_dfn_process(st: *mut KcDfn, input: *const f32, gains: *mut f32) -> f32 {
     let Some(s) = st.as_mut() else { return 0.0 };
-    let nb = s.m.nb_erb;
+    let nb = s.ana.erb.len();
     if s.dead { std::slice::from_raw_parts_mut(gains, nb).iter_mut().for_each(|o| *o = 1.0); s.keep = 1.0; return 40.0; }
     let sp = s as *mut KcDfn as usize;
     let r = std::panic::catch_unwind(move || process_impl(&mut *(sp as *mut KcDfn), input, gains));
@@ -117,7 +119,7 @@ pub unsafe extern "C" fn kc_dfn_ok(st: *const KcDfn) -> i32 {
 
 unsafe fn process_impl(s: &mut KcDfn, input: *const f32, gains: *mut f32) -> f32 {
     let hop = s.m.hop_size;
-    let nb = s.m.nb_erb;
+    let nb = s.ana.erb.len();
     let inp = std::slice::from_raw_parts(input, hop);
     let out = std::slice::from_raw_parts_mut(gains, nb);
 
