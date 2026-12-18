@@ -204,7 +204,15 @@ void CurveProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     outGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     bypassMix.setTargetValue (pBypass->load() > 0.5f ? 0.f : 1.f);
     float* ch[2] = { buffer.getWritePointer (0), numCh > 1 ? buffer.getWritePointer (1) : nullptr };
-    for (int i = 0; i < n; ++i)
+    if (! bypassMix.isSmoothing() && ! outGain.isSmoothing())
+    {
+        // Steady state: plain copy / gain, so a flat EQ is bit-exact (no FMA rounding).
+        if (bypassMix.getTargetValue() < 0.5f)
+            for (int c = 0; c < numCh; ++c) buffer.copyFrom (c, 0, dryBuf, c, 0, n);
+        else if (outGain.getTargetValue() != 1.f)
+            for (int c = 0; c < numCh; ++c) buffer.applyGain (c, 0, n, outGain.getTargetValue());
+    }
+    else for (int i = 0; i < n; ++i)
     {
         const float g = outGain.getNextValue(), bm = bypassMix.getNextValue();
         for (int c = 0; c < numCh; ++c)
