@@ -169,6 +169,7 @@ private:
 public:
     // 2.13: fractional-octave smoothing of the per-bin mask (0 = off, 3 = 1/3 octave)
     float octaveFraction = 0.0f;
+    float gladkiOctave = 6.0f;   // 2.23: Gladki frequency smoothing (3 = 1/3 oct, 6 = 1/6 oct; 0 = none)
     bool analysisAgc = true;
     float lowKeepHz = 120.0f, lowFadeHz = 200.0f;
     float lowVoice = 1.0f;   // 2.18: 0..1 voice presence (smoothed) - LOW 120 protects the low end only while singing

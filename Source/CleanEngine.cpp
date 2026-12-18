@@ -346,7 +346,7 @@ void CleanEngine::applyNewGains (const float* g, float lsnr, bool fromNetwork, f
     {
         styleUsed = style;
         auto k = [] (float ms) { return (float) (1.0 - std::exp (-10.0 / ms)); };
-        if (style == 1) { stOpenK = k (10.0f); stCloseK = k (60.0f); stExp = 0.75f; octaveFraction = 3.0f; }
+        if (style == 1) { stOpenK = k (10.0f); stCloseK = k (60.0f); stExp = 0.75f; octaveFraction = gladkiOctave; }
         else if (style == 2) { stOpenK = k (40.0f); stCloseK = k (10.0f); stExp = 0.7f; octaveFraction = 0.0f; }
         else octaveFraction = 0.0f;
         styleJustSet = true;
