@@ -1,0 +1,59 @@
+name: build-fet
+on:
+  push:
+    branches: [ main, 'claude/**' ]
+    paths: [ 'fet/**', '.github/workflows/build-fet.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: fet
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES=arm64 -DFET_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build --config Release --target KolektywFET_VST3 FetTests -- -quiet
+      - name: Tests
+        run: |
+          set -o pipefail
+          mkdir -p dist
+          T=$(find build -name FetTests -type f -perm -u+x | head -1)
+          "$T" dist 2>&1 | tee dist/fet-tests.txt
+      - name: Sign (ad-hoc) and package
+        run: |
+          A="build/KolektywFET_artefacts/Release/VST3/Kolektyw FET.vst3"
+          strip -x "$A/Contents/MacOS/Kolektyw FET"
+          codesign --force --deep -s - "$A"
+          file "$A/Contents/MacOS/Kolektyw FET"
+          ditto -c -k --keepParent "$A" dist/KolektywFET-macOS-VST3.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fet-macos
+          path: fet/dist/*
+
+  publish:
+    needs: macos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fet-macos
+          path: dist
+      - name: Push zip to 'builds-fet' branch
+        run: |
+          cd dist
+          git init -q
+          git config user.name "ci"
+          git config user.email "ci@users.noreply.github.com"
+          git checkout -q -b builds-fet
+          echo "Build ${GITHUB_SHA}" > BUILD.txt
+          git add -A
+          git commit -q -m "Build ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" builds-fet
