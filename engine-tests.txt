@@ -1,0 +1,66 @@
+dfn create: ok, hop 480, bands 32
+  pink -30               [1s lsnr -15 m 0.00 keep 0.000] [2s lsnr -15 m 0.00 keep 0.000] [3s lsnr -11 m 0.00 keep 0.000] [4s lsnr -14 m 0.00 keep 0.000] [5s lsnr -10 m 0.00 keep 0.000] [6s lsnr -12 m 0.00 keep 0.000]
+  voice -20 + pink -30   [1s lsnr -15 m 0.00 keep 0.000] [2s lsnr -14 m 0.00 keep 0.000] [3s lsnr -12 m 0.00 keep 0.000] [4s lsnr -14 m 0.00 keep 0.000] [5s lsnr -14 m 0.00 keep 0.000] [6s lsnr -15 m 0.00 keep 0.000]
+  white -40              [1s lsnr -15 m 0.00 keep 0.000] [2s lsnr -15 m 0.00 keep 0.000] [3s lsnr -15 m 0.00 keep 0.000] [4s lsnr -15 m 0.00 keep 0.000] [5s lsnr -15 m 0.00 keep 0.000] [6s lsnr -15 m 0.00 keep 0.000]
+  silence                [1s lsnr -15 m 1.00 keep 0.000] [2s lsnr -15 m 1.00 keep 0.000] [3s lsnr -15 m 1.00 keep 0.000] [4s lsnr -15 m 1.00 keep 0.000] [5s lsnr -15 m 1.00 keep 0.000] [6s lsnr -15 m 1.00 keep 0.000]
+selftest rc 0/0: mix in -19.3 out -50.9 dB | noise-only in -29.9 out -67.9 dB
+ERB widths: 2 2 2 2 2 2 2 2 2 2 2 2 2 5 5 7 7 8 10 12 13 15 18 20 24 28 31 37 42 50 56 67
+[ OK ] ERB layout covers 481 bins, min 2 bins/band
+[ OK ] amount 0 -> bit-exact passthrough
+impulse peak at +0 samples
+[ OK ] zero latency (impulse peak not delayed)
+burst peak in 0.335 out 0.025
+[ OK ] no overshoot on tone burst
+FFT mode: peak in 0.895 out 0.159, impulse at +0
+[ OK ] FFT mode: finite, no overshoot
+[ OK ] FFT mode: zero latency
+[ OK ] FFT mode: amount 0 -> bit-exact passthrough
+[ OK ] FFT toggle during playback: finite output
+release 0: peak in 0.337 out 0.243
+[ OK ] release fast: finite, no overshoot
+release 100: peak in 0.337 out 0.217
+[ OK ] release soft: finite, no overshoot
+style 1: peak in 0.889 out 0.110, impulse at +0
+[ OK ] style: finite, no overshoot
+[ OK ] style: zero latency
+[ OK ] style: amount 0 -> bit-exact passthrough
+style 2: peak in 0.889 out 0.115, impulse at +0
+[ OK ] style: finite, no overshoot
+[ OK ] style: zero latency
+[ OK ] style: amount 0 -> bit-exact passthrough
+[ OK ] style switching during playback: finite output
+FIR length 1024 taps
+mapping rms error @amount 1.00: 0.02 dB, max realised +0.01 dB
+[ OK ] smooth masks: FIR error < 2 dB rms
+[ OK ] smooth masks: no boost above 0 dB
+mapping rms error @amount 0.50: 0.01 dB, max realised +0.01 dB
+[ OK ] smooth masks: FIR error < 2 dB rms
+[ OK ] smooth masks: no boost above 0 dB
+mapping rms error @amount 0.25: 0.00 dB, max realised +0.00 dB
+[ OK ] smooth masks: FIR error < 2 dB rms
+[ OK ] smooth masks: no boost above 0 dB
+single open band 2 @ -40 dB floor: realised at peak -2.2 dB (target -0.1) @ 226 Hz
+[ OK ] single open band passes (> -6 dB)
+single open band 6 @ -40 dB floor: realised at peak -2.3 dB (target -0.9) @ 621 Hz
+[ OK ] single open band passes (> -6 dB)
+single open band 10 @ -40 dB floor: realised at peak -2.4 dB (target -1.3) @ 1031 Hz
+[ OK ] single open band passes (> -6 dB)
+single open band 16 @ -40 dB floor: realised at peak -1.0 dB (target -1.1) @ 2284 Hz
+[ OK ] single open band passes (> -6 dB)
+single open band 22 @ -40 dB floor: realised at peak -0.5 dB (target -0.6) @ 5848 Hz
+[ OK ] single open band passes (> -6 dB)
+amount 30% (limit 7 dB): noise-only reduction 7.1 dB, voice+noise level change -7.03 dB
+amount 60% (limit 14 dB): noise-only reduction 14.3 dB, voice+noise level change -14.21 dB
+amount 100% (limit 24 dB): noise-only reduction 23.7 dB, voice+noise level change -23.81 dB
+[ OK ] real model: pink noise reduced
+CPU: 17.43 % of one core (stereo 48k/128, network inline, model=1)
+[ OK ] CPU < 25 % of one core
+anti-phase noise reduction @100%: 23.7 dB
+[ OK ] anti-phase background reduced
+low keep: worst below 90 Hz -0.2 dB, at 1 kHz -24.0 dB
+[ OK ] low end below 120 Hz left alone, mids still cut
+lookahead 2 ms: latency 96 samples, max err 0
+[ OK ] lookahead delays audio by the reported latency
+side chain: model has ref 1, side chain: model has ref 1, side chain: model has ref 1, no bus vs silent bus max diff 0, silent active 0, live active 1, out/in -9.2 dB
+[ OK ] side chain 3/4: silent bus = no bus, live bus used, never in the audio
+ALL PASSED (0 failures)
