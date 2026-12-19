@@ -115,7 +115,7 @@ KolektywCleanEditor::KolektywCleanEditor (KolektywCleanProcessor& p)
     amount.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
     amount.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 90, 22);
     amount.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
-    amount.setDoubleClickReturnValue (true, 50.0);
+    amount.setDoubleClickReturnValue (true, 65.0);
     amount.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     amount.setColour (juce::Slider::textBoxTextColourId, theme::text);
     addAndMakeVisible (amount);

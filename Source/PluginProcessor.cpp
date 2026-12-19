@@ -45,7 +45,7 @@ void KolektywCleanProcessor::prepareToPlay (double sampleRate, int)
     outGain.reset (sampleRate, 0.02);
     outGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (outParam->load()));
     fs = sampleRate;
-    engine.setAmount (amountParam->load() * 0.01f);
+    engine.setAmount (kc::params::knobToEngine (amountParam->load()));
     applyFixedSettings();
     engine.prepare (sampleRate, juce::jmax (1, getMainBusNumOutputChannels()), ! isNonRealtime());
     setLatencySamples (engine.latencySamples());
@@ -74,7 +74,7 @@ void KolektywCleanProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     }
 
     const bool bypassed = bypassParam != nullptr && bypassParam->get();
-    engine.setAmount (bypassed ? 0.0f : amountParam->load() * 0.01f);
+    engine.setAmount (bypassed ? 0.0f : kc::params::knobToEngine (amountParam->load()));
     engine.bypassed.store (bypassed, std::memory_order_relaxed);
     if (engine.latencySamples() != getLatencySamples()) setLatencySamples (engine.latencySamples());
     engine.process (buffer.getArrayOfWritePointers(), numOut, buffer.getNumSamples(), -1, refPtrs, refCh);
