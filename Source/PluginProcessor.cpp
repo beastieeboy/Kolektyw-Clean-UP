@@ -1,3 +1,5 @@
+#include <cstdlib>
+#include <string>
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
@@ -25,6 +27,16 @@ void KolektywCleanProcessor::applyFixedSettings()
     engine.safeClamp = true;
     engine.setLookaheadMs (0);
     engine.setStyle (1);
+    // 2.25.1 diagnostics (RC 19.12 onset hunt): KC_TEST="noguard,nolow,notop,nooct" switches single
+    // stages off; unset = normal plugin.
+    if (const char* t = std::getenv ("KC_TEST"))
+    {
+        const std::string s (t);
+        if (s.find ("noguard") != std::string::npos) { engine.voiceFloorBase = engine.singFloorBase = 999.0f; engine.voiceFloorSlope = engine.singFloorSlope = 0.0f; }
+        if (s.find ("nolow")   != std::string::npos) engine.lowKeepHz = 0.0f;
+        if (s.find ("notop")   != std::string::npos) engine.topTame = false;
+        if (s.find ("nooct")   != std::string::npos) engine.gladkiOctave = 0.0f;
+    }
 }
 
 bool KolektywCleanProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
