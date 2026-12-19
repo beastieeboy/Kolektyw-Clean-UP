@@ -22,11 +22,13 @@ void KolektywCleanProcessor::applyFixedSettings()
     engine.setFftMode (true);
     engine.setRelease (0.20f);
     engine.setBrutal (false);
-    engine.lowKeepHz = 120.0f;
+    engine.lowKeepHz = 0.0f;   // 2.26 (G. 19.12, RC: LOW 120 let the snare body through 120-300 Hz, -3.6 vs DFB -5.5 dB)
     engine.topTame = true;
     engine.safeClamp = true;
     engine.setLookaheadMs (0);
     engine.setStyle (1);
+    // 2.26 (G. 19.12): VOICE GUARD off - RC: <= 0.2 dB voice, but 0.4-1.0 dB more drum bleed at 2-10 kHz
+    engine.voiceFloorBase = engine.singFloorBase = 999.0f; engine.voiceFloorSlope = engine.singFloorSlope = 0.0f;
     // 2.25.1 diagnostics (RC 19.12 onset hunt): KC_TEST="noguard,nolow,notop,nooct" switches single
     // stages off; unset = normal plugin.
     if (const char* t = std::getenv ("KC_TEST"))
