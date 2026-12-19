@@ -15,13 +15,13 @@ namespace kc::params
     inline constexpr const char* output  = "output";
     inline constexpr const char* clamp   = "safeclamp";
 
-    // 2.25 (RC 19.12, same voice loss as DeFeedback): knob 65 % = engine 0.35 (old 35 %), 100 % = 0.60,
-    // 150 % = 1.50 (old max). Curve 0.6*(k/100)^1.25 up to 100 %, then linear to 1.5 at 150 %.
+    // 2.27 (RC 19.12 on 2.26, no VOICE GUARD / LOW 120): knob 65 % = engine 0.317, 100 % = 0.49 (same voice
+    // loss as DeFeedback 65 / 100 %), linear up to 100 %, then linear to 1.5 (old max depth) at 150 %.
     inline float knobToEngine (float pct) noexcept
     {
         pct = juce::jlimit (0.0f, 150.0f, pct);
-        if (pct <= 100.0f) return 0.6f * std::pow (pct * 0.01f, 1.25f);
-        return 0.6f + (pct - 100.0f) * (0.9f / 50.0f);
+        if (pct <= 100.0f) return 0.49f * pct * 0.01f;
+        return 0.49f + (pct - 100.0f) * (1.01f / 50.0f);
     }
 
     inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
